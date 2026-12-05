@@ -76,6 +76,7 @@
 - `tui/src/review/patch.ts` (`buildReviewFiles`) and `tui/src/review/counts.ts` (`plural`, `lineCountsLabel`) turn a patch into `ReviewFile` entries and count labels.
 - `tui/dev/` holds the fixture generator (`generateFixture` in `tui/dev/generate-fixtures.ts`, scenarios in `FixtureScenario` in `tui/dev/types.ts`) and the benchmarks `tui/dev/benchmark.ts` (data path) and `tui/dev/ui-benchmark.ts` (launch, key latency, memory in a pseudo-terminal).
 - `CODING_STANDARDS.md` holds every coding rule (no comments, names spelled out, test placement); read it before writing code.
+- `DESIGN-LANGUAGE.md` holds every rule for how the product looks (the taste behind the panes, the band, colours, spacing, and wording on screen); read it before changing the look, and add a rule when Brian's feedback shows a taste.
 - `NOTICE.md` credits the code adapted from pulls.review; update it when `tui/src/review/patch.ts`, `tui/src/review/analysis.ts`, or `plugins/review-changes/agents/analyzer.md` takes more from it.
 - `DESIGN.md` is the design of the mod, with the verified plugin API facts, the security model, and the performance budgets.
 - `README.md` is the user-facing description, install guide, target table, and key table.

@@ -14,9 +14,14 @@ describe('parseHookEnvironment', () => {
     expect(parseHookEnvironment({ block: 'block-1', session: 'session-1' }).rex).toEqual({ block: 'block-1', session: 'session-1', binary: 'rex' })
   })
 
-  test('is outside Rex when the block or session is missing or empty', () => {
+  test('names the session by its block when Rex sets no session, since rex resolves a block ID to its session', () => {
+    expect(parseHookEnvironment({ block: 'block-1' }).rex).toEqual({ block: 'block-1', session: 'block-1', binary: 'rex' })
+    expect(parseHookEnvironment({ block: 'block-1', session: '' }).rex).toEqual({ block: 'block-1', session: 'block-1', binary: 'rex' })
+  })
+
+  test('is outside Rex when the block is missing or empty', () => {
     expect(parseHookEnvironment({ session: 'session-1' }).rex).toBeNull()
-    expect(parseHookEnvironment({ block: 'block-1', session: '' }).rex).toBeNull()
+    expect(parseHookEnvironment({ block: '', session: 'session-1' }).rex).toBeNull()
   })
 
   test('treats an empty HOME as no home', () => {

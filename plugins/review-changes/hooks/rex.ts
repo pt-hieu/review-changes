@@ -13,11 +13,11 @@ export const PANE_RATIO_PERCENT = '70'
 const REX_COMMAND_TIMEOUT_MILLISECONDS = 15_000
 
 function locateRex(environment: RexEnvironment): RexLocation | null {
-  if (!environment.block || !environment.session) return null
+  if (!environment.block) return null
 
   const binary = environment.binaryDirectory ? `${environment.binaryDirectory}/rex` : 'rex'
 
-  return { block: environment.block, session: environment.session, binary }
+  return { block: environment.block, session: environment.session || environment.block, binary }
 }
 
 export function parseHookEnvironment(variables: RexEnvironment): HookEnvironment {

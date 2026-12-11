@@ -9,13 +9,13 @@ It replaces an earlier version that rendered the review as a page in the browser
 Each run:
 
 1. Collects one target from the git repo the Claude Code session runs in: uncommitted changes, a branch, a commit, a range, or a pull request of that same repo. The diff goes to a file on disk, so the plugin engine's size caps do not limit it.
-2. Has a read-only analyzer subagent (`review-changes:analyzer`, tools Read, Grep and Glob) group the changed files by concern. It reads what you asked for in the session, so it can explain why each change exists in your terms. It summarises each group, draws a small tree of how a group's new pieces connect when they span files, notes what changed and why on files and lines, and flags the spots that deserve the closest look. Every changed file lands in exactly one group, and files the analyzer leaves out go to "Uncategorized".
+2. Has an analyzer subagent (`review-changes:analyzer`, tools Read, Grep, Glob and Bash) group the changed files by concern. It uses the shell to read what the diff leaves out, such as commit bodies and the pull request a change names. It reads what you asked for in the session, so it can explain why each change exists in your terms. It summarises each group, draws a small tree of how a group's new pieces connect when they span files, notes what changed and why on files and lines, and flags the spots that deserve the closest look. Every changed file lands in exactly one group, and files the analyzer leaves out go to "Uncategorized".
 3. Opens the terminal app in a Rex split pane to the right of the session. It has four lazygit-style panels: a summary, the analyzer's groups, a file tree with reviewed marks, and the diff with word-level highlighting, syntax colours and the analyzer's notes. The pane shows a grouping by directory at once, and the analyzer's groups and notes appear in it when the analyzer finishes.
 4. Tells the model, in a short note, how many files changed and which target was opened. The note carries counts and a generic label, never text from the change, because a change's author can steer what the analyzer writes and what paths and branch names say. The analyzer's own finished-notification reaches the model as a fixed one-line message that asks it only to acknowledge the run, so the analysis never lands in the conversation.
 
 ## What it does not do
 
-- Fix, edit, or commit code in the repo under review. The analyzer has no write tools.
+- Fix, edit, or commit code in the repo under review. The analyzer has a shell and no edit tools, and its instructions keep the shell to commands that only read.
 - Post reviews, comments, or approvals to GitHub or anywhere else.
 - Give verdicts ("LGTM", "request changes"), scores, or exhaustive bug hunts. The notes point you at what to look at; you decide.
 - Review targets outside the session's current repo.

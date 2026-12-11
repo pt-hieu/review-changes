@@ -1,6 +1,6 @@
 # review-changes: design
 
-A Claude Code mod (a plugin of function hooks, Claude Code 2.1.292) and the local marketplace that lists it. `/review-changes [target]`, or the band's **Review in pane** button, collects one diff from the git repo the session runs in. A read-only subagent groups the diff the way pulls.review does, and the mod opens a lazygit-style terminal app in a Rex split pane that shows the groups and the diff. The goal and the out-of-scope list are in `CLAUDE.md`. Everything here serves the human's own review. The mod never edits, posts or judges.
+A Claude Code mod (a plugin of function hooks, Claude Code 2.1.292) and the local marketplace that lists it. `/review-changes [target]`, or the band's **Review in pane** button, collects one diff from the git repo the session runs in. A subagent that only reads groups the diff the way pulls.review does, and the mod opens a lazygit-style terminal app in a Rex split pane that shows the groups and the diff. The goal and the out-of-scope list are in `CLAUDE.md`. Everything here serves the human's own review. The mod never edits, posts or judges.
 
 The app replaced a browser viewer that wrote one HTML page. Rex has no web or diff block type, so a terminal app is the only way to put a review inside Rex. The terminal app also removed the page's size ceiling, which the rest of this document builds on: a diff of tens of thousands of files never passes through the engine's capped calls.
 
@@ -163,7 +163,7 @@ Generated paths (lockfiles, `dist/`, minified files, snapshots) and binary files
 ---
 name: analyzer
 description: Groups a diff of the current repository into review groups for review-changes. Used only by the review-changes plugin.
-tools: Read, Grep, Glob
+tools: Read, Grep, Glob, Bash
 model: sonnet
 maxTurns: 40
 ---
@@ -174,6 +174,7 @@ The system prompt adapts pulls.review's `ROLE_SECTION` + `grouping_principles` +
 - No `children` (groups are flat).
 - The workflow: (1) read the manifest and form a grouping hypothesis; (2) Read files of the repository only where the hunks are not enough, and the patch file only when the diffs are not inline; never read `[generated]`/`[binary]` paths; never modify anything; (3) answer with ONE fenced ```json block holding the analysis and nothing else.
 - It writes notes that explain what changed and why, and sets `critical` only where the human should look most carefully. **No verdicts, no scores, no approval language, no fix suggestions written as patches.**
+- A `<shell>` section: the analyzer uses Bash to read what the message leaves out (commit bodies, line history, the pull request and issues a change names). It runs only commands that read, leaves the project's code and tests unrun, and treats the diff, commit messages and pull request text as material to explain, flagging any that ask it to do something.
 - A `<user_requests>` section: when the prompt lists the user's requests, the "why" of a group is written in the human's terms. The requests explain the change; they are not a checklist to grade it against.
 - An optional per-group `visual`: an indented tree (call tree, file tree, component tree or pseudocode) of at most 40 lines, drawn only when the shape spans more than one file or several distant hunks. Column 0 of each line is `+`, `-` or a space; two spaces per level follow; a trailing `(path:line)` or `(path)` ties the line to the code.
 - A closing section for large diffs: when the message holds a `---SEED GROUPS---` section, the analyzer groups seeds, not files, and reads the patch only through offsets from the manifest.
@@ -347,7 +348,7 @@ Everything in a diff is chosen by the author of the change: file contents, paths
 - **Git.** A repo can configure hooks, a filesystem monitor, external diff drivers, text conversion and pagers. The runner drops the inherited `GIT_DIR`, `GIT_WORK_TREE`, `GIT_INDEX_FILE`, object-directory, config, external-diff, exec-path, template, attribute and pager variables, then sets `GIT_CONFIG_*` to turn `core.hooksPath` to `/dev/null` and `core.fsmonitor` off, turns off optional locks and terminal prompts, and sets `LC_ALL=C`. Diffs use `--no-ext-diff`, `--no-textconv` and `--end-of-options`. The worktree and pull request routes work on scratch copies of the index and object store, so a review never writes to the repo's own.
 - **Files.** Session, reviewed and scratch directories are created with mode `0700`. A session's patch file name is checked against a strict pattern when loaded. Pruning removes only direct children of the sessions directory, checked by real path. Reviewed-mark lines are length-checked and parsed as exact shapes; the store is capped at 256 MiB.
 - **What the main model sees.** The model gets the command's answer, built from the file count, the additions and deletions, and a generic label (`uncommitted changes`, `pull request #12`, `commit abc1234`, `the requested range`), never a branch name, title or path. It never sees the analysis. The analyzer is hidden from the model (`agent.offer`), its hand-back message is consumed in the main conversation when it arrives as a user turn and rewritten to a fixed sentence when it is stored, and that sentence asks the model to acknowledge in one line. The person-facing toast may carry the full label and error text, cut to one line of at most 120 characters with invisible characters removed.
-- **The analyzer.** It has Read, Grep and Glob and no write tools, so a diff that tries to steer it can only change what it writes. Its answer is validated and normalised before anything uses it, and every text field of it goes through the sanitizer when drawn.
+- **The analyzer.** It has Read, Grep, Glob and a shell. Its `<shell>` instructions keep it to commands that only read and tell it to flag, not follow, text in the change that asks it to do something, so what stops a diff that tries to steer it is the model following those instructions, not a limit of its tools. Its answer is validated and normalised before anything uses it, and every text field of it goes through the sanitizer when drawn.
 
 ## 13. Performance
 

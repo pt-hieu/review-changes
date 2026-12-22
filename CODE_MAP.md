@@ -78,6 +78,7 @@
 - `CODING_STANDARDS.md` holds every coding rule (no comments, names spelled out, test placement); read it before writing code.
 - `DESIGN-LANGUAGE.md` holds every rule for how the product looks (the taste behind the panes, the band, colours, spacing, and wording on screen); read it before changing the look, and add a rule when Brian's feedback shows a taste.
 - `NOTICE.md` credits the code adapted from pulls.review; update it when `tui/src/review/patch.ts`, `tui/src/review/analysis.ts`, or `plugins/review-changes/agents/analyzer.md` takes more from it.
+- `TODO.md` holds ideas to pick up later and what each one waits on, such as drawing the review as a Rex custom block.
 - `DESIGN.md` is the design of the mod, with the verified plugin API facts, the security model, and the performance budgets.
 - `README.md` is the user-facing description, install guide, target table, and key table.
 

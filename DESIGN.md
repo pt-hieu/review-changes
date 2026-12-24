@@ -33,6 +33,8 @@ review-changes/                         repo root = the marketplace
     agents/analyzer.md                  agent type `review-changes:analyzer`
     assets/review-changes.js            committed build output: the collector
     rex/review_changes_block/init.lua   the review block, loaded by the user's Rex config
+    rex/review_changes_block/highlight/ syntax colours for one line of code
+    rex/review_changes_block/words/     the words that differ between two lines
     hooks/hooks.json                    { "modules": ["./register.tsx"] }
     hooks/register.tsx                  wiring: command, band, agent wait, toast, hand-back handling
     hooks/run.ts                        the run: collect → pane → spawn → wait → ingest
@@ -47,7 +49,7 @@ Rules the engine imposes on `hooks/`: every module is ES, imported by a static `
 
 `hooks/` never reads a diff. It starts the collector and hands text between the engine and the collector (section 3.1). Code that has to know git, targets, patches or the analysis shape lives in `tui/`, where it runs in bun with the full runtime.
 
-Everything a review writes lands in `<git-common-dir>/review-changes/`: `sessions/<slug>/` (the patch, the session metadata, the analysis, and a manifest for large diffs) and `tmp/` (scratch for a run in flight). It never lands in the working tree.
+Everything a review writes lands in `<git-common-dir>/review-changes/`: `sessions/<slug>/` (the patch, the session metadata, the analysis, and a manifest for large diffs), `reviewed/<slug>.txt` (the files marked reviewed in that review) and `tmp/` (scratch for a run in flight). It never lands in the working tree.
 
 ## 2. Verified plugin API facts (2.1.292)
 
@@ -222,13 +224,15 @@ Before an analysis lands, `analysis.json` holds the seed grouping with status `p
 `rex/review_changes_block/init.lua` registers the block type `dev.review-changes.review` with one option, `session`, a review directory. Rex runs it as Lua 5.1, where `\xHH` escapes do not exist and bytes are written `\ddd`. The user's Rex config loads it with `rex.plugin`, and `rex api call server.plugin_restart '{"name":"review-changes"}'` loads an edit.
 
 - **Layout.** The list of groups stays on the left, at most 48 columns wide. An open group shows its files as a tree of folders. The right side follows the cursor: the group's summary, or the selected file's diff and no other file's.
-- **Movement.** `MOTIONS` maps every key to its action, and several keys may share one. In a diff, `j` and `k` go from change to change, and scroll through a change taller than the pane before leaving it. The arrow keys and the wheel scroll by line.
+- **Movement.** `MOTIONS` maps every key to its action, and several keys may share one. In a diff, `j` and `k` go from change to change, and scroll through a change taller than the pane before leaving it. The arrow keys and the wheel scroll by line. The help page is built from `MOTIONS` too.
+- **Notes.** A diff is a list of rows: patch lines, and rows for the header, the rename or binary line, and the notes. A line note follows the line it names, on the side it names. A note whose line is not in the diff goes to the end with its line number. `review.targets` holds every note in reading order, which is what `c` and `m` step through.
+- **Reviewed marks.** A mark is the file's `diff --git` line and its `index` line, which holds the hashes of both versions, so it stops matching when the file's diff changes. A file marked while reviewed files are hidden stays listed until the next mark, so the list does not move under the reader.
+- **Search and filter.** The filter narrows the list by path. While a search is active, `j` and `k` go from match to match and `esc` clears it, so searching adds no movement keys.
+- **Colours in code.** `highlight` colours one line at a time by the file's extension, so it does not follow a string or comment that spans lines, apart from comment lines that start with `*`. `words` marks what differs between a removed line and the added line it pairs with, and marks nothing when most of the line changed.
 - **Wrapping.** Changed lines wrap at the pane's width. A line over 20 000 bytes is cut and says how much is left.
 - **Loading.** While the analysis is pending the list shows a spinner and the time, and the seed groups can already be read. When the groups arrive the reader stays on the same file and line.
-- **State.** The cursor, the open group and the scroll position are in the block's saved state, so they survive a restart of the plugin. The parsed patch is a cache, rebuilt from the review directory.
+- **State.** The cursor, the open group, the scroll position, the filter and the search are in the block's saved state, so they survive a restart of the plugin. The parsed patch is a cache, rebuilt from the review directory.
 - **Hidden characters.** Every string from a review goes through `clean` before it is drawn (section 12).
-
-The block does not draw the analyzer's file notes, line notes, visuals, or "look closely" flags on files yet, though `analysis.json` holds them.
 
 ## 7. Mod flow (`hooks/run.ts` + `hooks/register.tsx`)
 
@@ -314,11 +318,11 @@ Everything in a diff is chosen by the author of the change: file contents, paths
 
 ## 13. Known limits
 
-- The block reads the whole patch into memory, and a very large diff takes longer to open. A diff of 21 000 lines answered a key in about 50 ms on 2026-12-24, on one machine.
+- The block reads the whole patch into memory, and a very large diff takes longer to open. A diff of 3 002 files, one of them 20 000 lines, opened and answered each key in about 100 ms on 2026-12-24, on one machine, with the time of the two `rex` commands that measured it.
 - More than 50 000 changed files, or a diff over 4 GiB, is refused.
 
 ## 14. Not yet verified
 
 - The pull request routes against a real remote: the large-diff fetch path, and the shallow and no-matching-remote refusals, have only run against fakes.
 - The analyzer path ran live once, on 2026-11-08: a real session produced groups and a summary. The failure and timeout paths have run only against fakes.
-- The block on a diff of thousands of files.
+- Mouse clicks in the block: Rex has no command that sends one.

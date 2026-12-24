@@ -10,7 +10,7 @@ Each run:
 
 1. Collects one target from the git repo the Claude Code session runs in: uncommitted changes, a branch, a commit, a range, or a pull request of that same repo. The diff goes to a file on disk, so the plugin engine's size caps do not limit it.
 2. Has an analyzer subagent (`review-changes:analyzer`, tools Read, Grep, Glob and Bash) group the changed files by concern. It uses the shell to read what the diff leaves out, such as commit bodies and the pull request a change names. It reads what you asked for in the session, so it can explain why each change exists in your terms. It summarises each group, draws a small tree of how a group's new pieces connect when they span files, notes what changed and why on files and lines, and flags the spots that deserve the closest look. Every changed file lands in exactly one group, and files the analyzer leaves out go to "Uncategorized".
-3. Opens the review in a Rex pane to the right of the session. The list of groups and their files stays on the left, and the right side shows the selected group's summary or the selected file's diff. The pane shows a grouping by directory at once, and the analyzer's groups appear in it when the analyzer finishes. The analyzer's notes, trees, and flagged spots are saved with the review, but the pane does not draw them yet.
+3. Opens the review in a Rex pane to the right of the session. The list of groups and their files stays on the left, and the right side shows the selected group's summary or the selected file's diff. The pane shows a grouping by directory at once, and the analyzer's groups appear in it when the analyzer finishes. A group's summary carries its tree and its notes, and a diff shows each note under the line it is about, with the spots to look at closely in amber. You can mark files reviewed as you go.
 4. Tells the model, in a short note, how many files changed and which target was opened. The note carries counts and a generic label, never text from the change, because a change's author can steer what the analyzer writes and what paths and branch names say. The analyzer's own finished-notification reaches the model as a fixed one-line message that asks it only to acknowledge the run, so the analysis never lands in the conversation.
 
 ## What it does not do
@@ -80,20 +80,28 @@ While a review runs, the band shows its progress, and a toast reports when the a
 
 | Key | Does |
 |---|---|
-| `j` / `k` | move in the list; in a diff, go to the next or previous change |
+| `j` / `k` | move in the list; in a diff, go to the next or previous change, or search match |
 | `↓` / `↑` | move in the list; in a diff, scroll by line |
 | `enter`, `space`, `l`, `→` | open the selected group, folder or file |
 | `h`, `←` | go back, or close the group or folder |
 | `n` / `p` | next or previous file |
-| `ctrl+d` / `ctrl+u`, `pagedown` / `pageup` | scroll a page |
+| `ctrl+d` / `ctrl+u`, `pagedown` / `pageup` | scroll the right side a page |
 | `g` / `G`, `home` / `end` | first or last |
-| `esc`, `q` | go back, then close the pane |
+| `c` / `C` | next or previous spot to look at closely |
+| `m` / `M` | next or previous note |
+| `i` | show or hide the notes in diffs |
+| `r` | mark the file, folder or group reviewed, or not |
+| `u` | next file not reviewed |
+| `R` | show or hide reviewed files |
+| `/` | filter the files by path; in a diff, search it |
+| `?` | show or hide the help |
+| `esc`, `q` | go back, clear a search or filter, then close the pane |
 
-Clicking a row selects it, and the wheel scrolls.
+Clicking a row opens it, clicking a note or a `→` line in a summary goes to its code, and the wheel scrolls. A filter or search ignores case unless it has a capital letter.
 
 ## Output
 
-Each review is a session directory at `<git-common-dir>/review-changes/sessions/<slug>/` (for example `.git/review-changes/sessions/pr-53-1a2b3c4d/`) holding the raw `patch.diff`, the analysis, and the session metadata. That is inside the git directory, so it is never committed and never shows up as a change. The plugin keeps the five most recent sessions of a repo and removes older ones.
+Each review is a session directory at `<git-common-dir>/review-changes/sessions/<slug>/` (for example `.git/review-changes/sessions/pr-53-1a2b3c4d/`) holding the raw `patch.diff`, the analysis, and the session metadata. That is inside the git directory, so it is never committed and never shows up as a change. The plugin keeps the five most recent sessions of a repo and removes older ones. The files you marked reviewed are listed beside them, in `.git/review-changes/reviewed/`, so the marks outlive a session. A mark clears when that file's diff changes.
 
 ## Development
 
@@ -106,7 +114,7 @@ bun run test:tui       # the collector's tests alone
 bun run validate       # validates the marketplace and the plugin
 ```
 
-The pane is `plugins/review-changes/rex/review_changes_block/init.lua`. The collector, which turns a target into a saved review and stores the analyzer's answer, lives in `tui/` and is built with `bun build`. Its output, `plugins/review-changes/assets/review-changes.js`, is committed, because the plugin runs the bundle directly. Rebuild it after any change under `tui/`.
+The pane is `plugins/review-changes/rex/review_changes_block/`, starting at its `init.lua`. The collector, which turns a target into a saved review and stores the analyzer's answer, lives in `tui/` and is built with `bun build`. Its output, `plugins/review-changes/assets/review-changes.js`, is committed, because the plugin runs the bundle directly. Rebuild it after any change under `tui/`.
 
 `DESIGN.md` describes the design in detail; `CLAUDE.md` sets the scope.
 

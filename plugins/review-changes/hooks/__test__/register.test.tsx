@@ -7,6 +7,7 @@ import { BUN_PATH, COLLECTED, EXPECTED_OPEN } from './fakeWorld.ts'
 const BAND_PROPS = {
   hasSurvey: false,
   isWorking: false,
+  isCollapsed: false,
   maxRows: 10,
   bodyColumns: 100,
   scroll: { offset: 0, bodyRows: 10 },

@@ -14,3 +14,9 @@ Add or change a design rule when feedback shows a taste. Feedback usually comes 
 - **How it is built goes elsewhere.** Tools, file formats, component names, and code locations go in `CODING_STANDARDS.md` (the coding rules), `CODE_MAP.md` (where things live), and `DESIGN.md` (how the mod is built).
 
 ## Rules
+
+- **The reader never loses the map.** The list of what changed stays on screen while the reader reads one part of it, at a width that fits its text and leaves the rest to the code. Its highlight shows where they are.
+- **One action, one meaning.** Opening is one action whether it opens a group, a folder, or a file, and it never needs a different key for each. Several familiar keys may do the same action.
+- **Movement follows changes.** The main keys in a diff go from change to change, because the changes are what the reader came for. Unchanged lines are context to pass over.
+- **Changed code is never cut off.** A long line wraps, because a hidden end of a line is a change the reader did not see. Names in a list may be shortened.
+- **Waiting is visible and does not block.** While the analysis runs, the screen says so and shows the time, and the reader can already read. When the result arrives, they keep their place.

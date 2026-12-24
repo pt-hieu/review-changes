@@ -11,6 +11,5 @@ export enum SessionMessageRole {
 export enum PaneOutcome {
   Opened = 'opened',
   Focused = 'focused',
-  NotInRex = 'not-in-rex',
   Failed = 'failed',
 }

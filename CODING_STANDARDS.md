@@ -55,7 +55,7 @@ A test verifies the behavior of its target, never how the target achieves it. A 
 
 - Assert on what a caller can observe: the value returned for the inputs a caller passes, or the state change the caller relies on. Asserting that an internal function was called pins the implementation.
 - Do not pin values no caller can observe, such as the shape of internal state or the format of an internal lookup key. Assert the property the caller relies on instead.
-- Every utility function with behavior of its own is tested, whether it lives in the plugin's `hooks/` or in the app's `tui/src/`.
+- Every utility function with behavior of its own is tested, whether it lives in the plugin's `hooks/` or in the collector's `tui/src/`.
 - Do not test a declarative artifact against itself. A reader sees exactly what it accepts, so a test that restates its clauses documents nothing a reader lacks and catches no defect, because there is no logic to get wrong. Test the code that consumes it, where the behavior is emergent.
 - Write the expected value out by hand. An expectation computed with the code under test copies its bug and still passes.
 - Run the real collaborators. Mock only what cannot run for real: network, clock, randomness.

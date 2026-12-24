@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { ReviewTargetKind } from '../review/types.ts'
 import { REVIEW_SESSION_SCHEMA_VERSION, type ReviewSession } from '../contract.ts'
 
-export const PATCH_INDEX_LINE = 'index 1111111111111111111111111111111111111111..2222222222222222222222222222222222222222 100644'
+const PATCH_INDEX_LINE = 'index 1111111111111111111111111111111111111111..2222222222222222222222222222222222222222 100644'
 
 export function writeReviewDirectory(
   parentDirectory: string,
@@ -33,20 +33,6 @@ export function writeReviewDirectory(
   writeFileSync(join(reviewDirectory, 'review.json'), JSON.stringify(session))
 
   return reviewDirectory
-}
-
-export function modifiedFilePatch(path: string, bodyLines: string[]): string {
-  const added = bodyLines.length
-
-  return [
-    `diff --git a/${path} b/${path}`,
-    PATCH_INDEX_LINE,
-    `--- a/${path}`,
-    `+++ b/${path}`,
-    `@@ -0,0 +1,${added} @@`,
-    ...bodyLines.map(line => `+${line}`),
-    '',
-  ].join('\n')
 }
 
 export function fileSection(path: string, additions: number, deletions: number): string {

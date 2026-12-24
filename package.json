@@ -7,14 +7,10 @@
     "test": "claude plugin test plugins/review-changes && bun run test:tui",
     "test:tui": "cd tui && bun test",
     "typecheck": "bun check --no-script -p tsconfig.plugin.json && bun check --no-script -p tui/tsconfig.json",
-    "validate": "claude plugin validate . && claude plugin validate plugins/review-changes",
-    "bench:tui": "bun run build:tui && bun tui/dev/ui-benchmark.ts plugins/review-changes/assets/review-changes.js",
-    "bench:tui:data": "bun run tui/dev/benchmark.ts"
+    "validate": "claude plugin validate . && claude plugin validate plugins/review-changes"
   },
   "devDependencies": {
-    "@shikijs/langs": "4.5.0",
     "@types/bun": "latest",
-    "shiki": "4.5.0",
     "typescript": "^5.9.0"
   }
 }

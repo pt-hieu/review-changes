@@ -1,7 +1,7 @@
 {
   "name": "review-changes",
-  "version": "0.3.4",
-  "description": "Reviews the current repo's changes in a terminal app that opens in a Rex split pane, with lazygit-style panels and a diff viewer built for thousands of files. It groups changes by concern and notes what to look at. It never reviews on your behalf and never changes the code.",
+  "version": "0.4.0",
+  "description": "Lays out the current repo's changes in a Rex pane beside the session: a tree of what changed, grouped by concern, and the diff of the selected file. It never reviews on your behalf and never changes the code.",
   "author": {
     "name": "Brian"
   },

@@ -40,7 +40,7 @@ const directory = mkdtempSync(join(tmpdir(), 'ingest-test-'))
 writeFileSync(join(directory, 'patch.diff'), PATCH)
 
 const reader = new PatchReader(join(directory, 'patch.diff'))
-const table = scanPatch(reader.descriptor, reader.byteLength, { seed: 1 })
+const table = scanPatch(reader.descriptor, reader.byteLength)
 
 afterAll(() => {
   reader.close()

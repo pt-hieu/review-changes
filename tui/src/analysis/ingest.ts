@@ -13,7 +13,7 @@ import {
 import type { FileTable } from '../patch/fileTable.ts'
 import { PatchReader } from '../patch/patchReader.ts'
 import { scanFileHunks, scanPatch } from '../patch/scanIndex.ts'
-import { readSession } from '../session/loadReview.ts'
+import { readSession } from '../session/readSession.ts'
 import { isRecord } from '../json.ts'
 import { AnalysisStatus, FileFlag, FileStatusCode } from '../types.ts'
 import { ANALYSIS_FILE_NAME } from './sessionAnalysis.ts'
@@ -210,7 +210,7 @@ export function ingestAnalysis(input: {
   const reader = new PatchReader(join(input.reviewDirectory, session.patchFileName))
 
   try {
-    const table = scanPatch(reader.descriptor, reader.byteLength, { seed: 1 })
+    const table = scanPatch(reader.descriptor, reader.byteLength)
     const seeds = seedGroups(table)
     const baseFields: Pick<SessionAnalysis, 'schemaVersion' | 'reviewId' | 'analysisStartedAt'> = { schemaVersion: REVIEW_SESSION_SCHEMA_VERSION, reviewId: session.reviewId, analysisStartedAt: input.analysisStartedAt }
 

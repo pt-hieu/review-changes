@@ -4,20 +4,8 @@ import { readFileSync } from 'node:fs'
 import { isRecord, memberOf, optionalString } from '../json.ts'
 import type { ReviewCommit, ReviewRepository, ReviewTarget } from '../review/payload.ts'
 import { ReviewTargetKind } from '../review/types.ts'
-import { scanPatch } from '../patch/scanIndex.ts'
-import { PatchReader } from '../patch/patchReader.ts'
-import type { FileTable } from '../patch/fileTable.ts'
-import { LineIndexCache } from '../patch/lineIndex.ts'
 
 export class UnsupportedSchemaError extends Error {}
-
-export type LoadedReview = {
-  session: ReviewSession
-  table: FileTable
-  reader: PatchReader
-  lineIndexes: LineIndexCache
-  scanMilliseconds: number
-}
 
 const PATCH_FILE_NAME_PATTERN = /^[A-Za-z0-9._-]+$/
 
@@ -129,22 +117,4 @@ export function readSession(reviewDirectory: string): ReviewSession {
   if (session === undefined) throw new Error('review.json does not hold a review')
 
   return session
-}
-
-export function loadReview(reviewDirectory: string, seed: number): LoadedReview {
-  const session = readSession(reviewDirectory)
-  const patchPath = join(reviewDirectory, session.patchFileName)
-  const reader = new PatchReader(patchPath)
-
-  if (reader.byteLength !== session.patchByteLength) {
-    reader.close()
-
-    throw new Error('the patch does not match review.json; collect the review again')
-  }
-
-  const started = performance.now()
-  const table = scanPatch(reader.descriptor, reader.byteLength, { seed })
-  const scanMilliseconds = performance.now() - started
-
-  return { session, table, reader, lineIndexes: new LineIndexCache(table, reader), scanMilliseconds }
 }

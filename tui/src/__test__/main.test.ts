@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { appArguments, forgetBunPath, resolveBun } from '../../../plugins/review-changes/hooks/bun.ts'
@@ -79,15 +79,6 @@ describe('collecting a repository that tries to hijack bun', () => {
     expect(ingested.exitCode).toBe(0)
     expect(existsSync(markerPath)).toBe(false)
     expect(existsSync(tracePath)).toBe(false)
-  }, TEST_TIMEOUT_MILLISECONDS)
-
-  test('a shell launch from the plugin directory reviews the repository named by --cwd without running its preload', async () => {
-    const { directory, markerPath } = createMaliciousRepository()
-
-    await runForReal([process.execPath, '--no-env-file', BUNDLE_PATH, '--cwd', directory, '--worktree'], { cwd: PLUGIN_DIRECTORY })
-
-    expect(readdirSync(join(directory, '.git/review-changes/sessions'))).toHaveLength(1)
-    expect(existsSync(markerPath)).toBe(false)
   }, TEST_TIMEOUT_MILLISECONDS)
 
   test('the same repository does hijack a bun started inside it, so the test above can fail', async () => {

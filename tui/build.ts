@@ -6,7 +6,7 @@ const repositoryRoot = dirname(tuiDirectory)
 const sourceDirectory = join(tuiDirectory, 'src')
 const defaultOutputDirectory = join(repositoryRoot, 'plugins/review-changes/assets')
 const bundleByteLimitUnderFileSystemCap = 3 * 1024 * 1024
-const filesAllowedToUseStreams = new Set(['terminal/output.ts', 'main.ts'])
+const fileAllowedToUseStreams = 'main.ts'
 const streamPattern = /process\.(stdout|stderr)|\bconsole\./
 
 function sourceFiles(directory: string): string[] {
@@ -21,27 +21,17 @@ function sourceFiles(directory: string): string[] {
 
 const streamViolations = sourceFiles(sourceDirectory)
   .map(path => relative(sourceDirectory, path))
-  .filter(path => !filesAllowedToUseStreams.has(path))
+  .filter(path => path !== fileAllowedToUseStreams)
   .filter(path => streamPattern.test(readFileSync(join(sourceDirectory, path), 'utf8')))
 
 if (streamViolations.length > 0) {
-  console.error(`only terminal/output.ts may write to a stream; found in: ${streamViolations.join(', ')}`)
+  console.error(`only main.ts may write to a stream, because the plugin parses stdout; found in: ${streamViolations.join(', ')}`)
   process.exit(1)
 }
 
 const outputDirectory = process.argv[2] ?? defaultOutputDirectory
 
-const workerBuild = await Bun.build({
-  entrypoints: [join(sourceDirectory, 'highlight/worker.ts')],
-  target: 'bun',
-  format: 'esm',
-  minify: true,
-  splitting: false,
-  outdir: outputDirectory,
-  naming: { entry: 'highlight-worker.js' },
-})
-
-const appBuild = await Bun.build({
+const result = await Bun.build({
   entrypoints: [join(sourceDirectory, 'main.ts')],
   target: 'bun',
   format: 'esm',
@@ -50,9 +40,6 @@ const appBuild = await Bun.build({
   outdir: outputDirectory,
   naming: { entry: 'review-changes.js' },
 })
-
-const results = [workerBuild, appBuild]
-const result = { logs: results.flatMap(build => build.logs), success: results.every(build => build.success), outputs: results.flatMap(build => build.outputs) }
 
 for (const message of result.logs) console.warn(message)
 

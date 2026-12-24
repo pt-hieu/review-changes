@@ -35,8 +35,32 @@ local function read_file(path)
   return text
 end
 
+local HIDDEN_CHARACTERS = {
+  "\194[\128-\159\173]", "\216\156", "\225\160\142", "\226\128[\139\140\142\143\168-\174]",
+  "\226\129[\160-\175]", "\239\187\191", "\243\160[\128-\135][\128-\191]",
+}
+local JOINER = "\226\128\141"
+
+local function code_point(character) return ("<U+%04X>"):format(utf8.codepoint(character)) end
+
 local function clean(text)
-  return (text:gsub("\t", "    "):gsub("%c", "?"))
+  text = text:gsub("\t", "    "):gsub("%c", "?")
+  if not text:find("[\128-\255]") then return text end
+  for _, pattern in ipairs(HIDDEN_CHARACTERS) do text = text:gsub(pattern, code_point) end
+  text = text:gsub("([\32-\126])" .. JOINER, "%1<U+200D>"):gsub(JOINER .. "([\32-\126])", "<U+200D>%1")
+  return text
+end
+
+local ESCAPES = { a = "\a", b = "\b", f = "\f", n = "\n", r = "\r", t = "\t", v = "\v" }
+
+local function path_in(header)
+  local quoted = header:match(' "b/(.*)"$')
+  if not quoted then return header:match(" b/(.*)$") or header end
+  local path = quoted:gsub("\\(.)(%d?%d?)", function(mark, digits)
+    if mark:match("%d") then return string.char(tonumber(mark .. digits, 8)) end
+    return (ESCAPES[mark] or mark) .. digits
+  end)
+  return clean(path)
 end
 
 local function load_patch(dir)
@@ -46,7 +70,7 @@ local function load_patch(dir)
     lines[at] = line
     if line:sub(1, 11) == "diff --git " then
       if files[#files] then files[#files].last = at - 1 end
-      files[#files + 1] = { first = at, path = line:match(" b/(.*)$") or line, added = 0, removed = 0 }
+      files[#files + 1] = { first = at, path = path_in(line), added = 0, removed = 0 }
     elseif files[#files] then
       local file, mark = files[#files], line:sub(1, 1)
       if line:sub(1, 3) == "@@ " then file.in_hunk = true
@@ -606,7 +630,7 @@ local function watch_analysis(self)
 end
 
 rex.block_type{
-  name = "dev.review-changes.groups", title = "Review (prototype)", options = { session = "string" },
+  name = "dev.review-changes.review", title = "Review", options = { session = "string" },
   create = function(self)
     self.state.cursor, self.state.top, self.state.sub = self.state.cursor or 1, self.state.top or 1, self.state.sub or 0
     self.state.folded = self.state.folded or {}

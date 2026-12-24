@@ -1,8 +1,10 @@
 # review-changes: design
 
-A Claude Code mod (a plugin of function hooks, Claude Code 2.1.292) and the local marketplace that lists it. `/review-changes [target]`, or the band's **Review in pane** button, collects one diff from the git repo the session runs in. A subagent that only reads groups the diff the way pulls.review does, and the mod opens a lazygit-style terminal app in a Rex split pane that shows the groups and the diff. The goal and the out-of-scope list are in `CLAUDE.md`. Everything here serves the human's own review. The mod never edits, posts or judges.
+A Claude Code mod (a plugin of function hooks, Claude Code 2.1.292) and the local marketplace that lists it. `/review-changes [target]`, or the band's **Review in pane** button, collects one diff from the git repo the session runs in. A subagent that only reads groups the diff the way pulls.review does, and the mod opens a custom Rex block in a split pane that shows the groups and the diff. The goal and the out-of-scope list are in `CLAUDE.md`. Everything here serves the human's own review. The mod never edits, posts or judges.
 
-The app replaced a browser viewer that wrote one HTML page. Rex has no web or diff block type, so a terminal app is the only way to put a review inside Rex. The terminal app also removed the page's size ceiling, which the rest of this document builds on: a diff of tens of thousands of files never passes through the engine's capped calls.
+Three parts share the work. The hooks run inside Claude Code and start everything. The collector, a bun CLI, turns a target into a review directory on disk and stores the analyzer's answer there. The review block, a Lua module that Rex loads, reads that directory and draws it. A diff of tens of thousands of files never passes through the engine's capped calls.
+
+The block replaced a terminal app, which had replaced an HTML page. Rex opened custom blocks to Lua in 1.1 (`rex.block_type`), so the review can use Rex's own drawing, colours, mouse, and state. Rex does not document that API yet, so a Rex update can break the block.
 
 Ground truth for the plugin API is the engine's declaration file. When the engine loads the plugin it lays that file at `plugins/review-changes/.claude-plugin/types/claude-code/index.d.ts` (gitignored; a copy is already there for type checking). Grep it; it is about 21k lines, so don't read it whole.
 
@@ -11,38 +13,31 @@ Ground truth for the plugin API is the engine's declaration file. When the engin
 ```
 review-changes/                         repo root = the marketplace
   .claude-plugin/marketplace.json       lists ./plugins/review-changes
-  package.json                          bun scripts: build:tui, test, test:tui, bench:tui, typecheck, validate
+  package.json                          bun scripts: build:tui, test, test:tui, typecheck, validate
   tsconfig.plugin.json                  type-checks the hooks module (outside the plugin folder)
   DESIGN.md  CLAUDE.md  CODING_STANDARDS.md  README.md
-  tui/                                  the terminal app's source, built with bun (never loaded by the engine)
+  tui/                                  the collector's source, built with bun (never loaded by the engine)
     build.ts                            Bun.build script, writes ../plugins/review-changes/assets/; fails on stray stream writes
-    tsconfig.json                       type-checks the app
-    src/main.ts                         entry: open, stat, collect, ingest, candidate, or a direct launch
+    tsconfig.json                       type-checks the collector
+    src/main.ts                         entry: collect, ingest, candidate
     src/collect/                        target → patch file on disk; hardened git runner; pull request fetch; session retention
-    src/analysis/                       seed groups, manifest, large-diff prompt, answer ingest, note index
-    src/patch/                          patch reader, file and hunk scan, per-file line index
-    src/highlight/                      worker client, worker, language table
-    src/main-view/                      rows for the diff pane: diff rows, word diff, search, text rows
-    src/panels/                         summary, groups and file panels, file tree, filter, key bar
-    src/view/                           app state, keymap, layout, frame writer, runtime loop
-    src/terminal/                       raw mode and alt-screen lifecycle, input parser, the one output module
-    src/text/                           the sanitizer, width tables, wrapping, plain Markdown
-    src/store/                          reviewed marks
-    src/session/                        loads a saved review
+    src/analysis/                       seed groups, manifest, large-diff prompt, answer ingest
+    src/patch/                          patch reader, file and hunk scan
+    src/session/                        reads a saved review's metadata
     src/review/                         target grammar, repository lookups, patch parsing, analyzer prompt and answer normalizer, shared types
-    dev/                                fixture generator and the benchmarks
+    dev/demo-loading.sh                 replays the block's loading state on a finished review
     src/**/__test__/*.test.ts           `bun run test:tui`
   plugins/review-changes/               the plugin (what --plugin-dir and the marketplace point at)
     .claude-plugin/plugin.json
     .claude-plugin/types/               engine-written, gitignored
     agents/analyzer.md                  agent type `review-changes:analyzer`
-    assets/review-changes.js            committed build output: the app
-    assets/highlight-worker.js          committed build output: the highlighting worker
+    assets/review-changes.js            committed build output: the collector
+    rex/review_changes_block/init.lua   the review block, loaded by the user's Rex config
     hooks/hooks.json                    { "modules": ["./register.tsx"] }
     hooks/register.tsx                  wiring: command, band, agent wait, toast, hand-back handling
     hooks/run.ts                        the run: collect → pane → spawn → wait → ingest
-    hooks/bun.ts                        finds bun; builds the app's argv
-    hooks/rex.ts                        builds the rex split, focus, inspect and close argv
+    hooks/bun.ts                        finds bun; builds the collector's argv
+    hooks/rex.ts                        builds the rex open, focus, inspect and close argv
     hooks/types.ts                      the plugin's string enums
     types/index.d.ts                    PluginState contract ('review-changes')
     hooks/__test__/*.test.ts(x)         `claude plugin test plugins/review-changes`
@@ -50,9 +45,9 @@ review-changes/                         repo root = the marketplace
 
 Rules the engine imposes on `hooks/`: every module is ES, imported by a static `import` (no `import()`), named `.ts/.tsx/...`. The environment has no DOM and no Node: no `process`, `Buffer`, `fs`, `path`. Web APIs exist (`TextEncoder`, `crypto.subtle`, `URL`). Everything else goes through `$`. JSX factory is `h`, and elements come from `$.ui.resolve(e)`.
 
-`hooks/` never reads a diff. It starts the app's CLI and hands text between the engine and the app (section 3.1). Code that has to know git, targets, patches or the analysis shape lives in `tui/`, where it runs in bun with the full runtime.
+`hooks/` never reads a diff. It starts the collector and hands text between the engine and the collector (section 3.1). Code that has to know git, targets, patches or the analysis shape lives in `tui/`, where it runs in bun with the full runtime.
 
-Everything a review writes lands in `<git-common-dir>/review-changes/`: `sessions/<slug>/` (the patch, the session metadata, the analysis, and a manifest for large diffs), `reviewed/` (reviewed marks) and `tmp/` (scratch for a run in flight). It never lands in the working tree.
+Everything a review writes lands in `<git-common-dir>/review-changes/`: `sessions/<slug>/` (the patch, the session metadata, the analysis, and a manifest for large diffs) and `tmp/` (scratch for a run in flight). It never lands in the working tree.
 
 ## 2. Verified plugin API facts (2.1.292)
 
@@ -80,9 +75,9 @@ Everything a review writes lands in `<git-common-dir>/review-changes/`: `session
 
 ## 3. Targets and collection
 
-### 3.1 Why collection goes through the app's CLI
+### 3.1 Why collection goes through a CLI
 
-The engine caps what a plugin can move: `$.process.run` keeps 4 MiB of stdout, and `$.fs.read` and `$.fs.write` reject above 4 MiB. A diff of thousands of files is hundreds of megabytes, so the mod never sees one. Collection runs inside the app's own CLI, which the mod starts with `$.process.run`:
+The engine caps what a plugin can move: `$.process.run` keeps 4 MiB of stdout, and `$.fs.read` and `$.fs.write` reject above 4 MiB. A diff of thousands of files is hundreds of megabytes, so the mod never sees one. Collection runs in the collector, which the mod starts with `$.process.run`:
 
 ```
 bun --no-env-file <plugin>/assets/review-changes.js collect --cwd <session cwd>
@@ -92,7 +87,7 @@ bun --no-env-file <plugin>/assets/review-changes.js collect --cwd <session cwd>
 
 - The CLI runs git with its stdout pointed at a file, so the diff streams to disk without passing through a pipe the engine reads. The mod receives only the result line: the review directory, the review id, counts, labels, and the analyzer prompt.
 - The analysis returns the same way. When the analyzer finishes, the mod pipes its answer to `review-changes.js ingest <review dir> --review-id <id>` on stdin (or passes `--failed <reason>` when the analyzer gave none), and the CLI validates and stores it. The mod never parses it.
-- The pane process reads everything from the review directory, so nothing else crosses the engine.
+- The review block reads everything from the review directory, so nothing else crosses the engine.
 - The mod runs the CLI with the plugin's own directory as cwd and a 600 000 ms timeout (the maximum). Its other calls, `candidate` for the band and the rex commands, are short.
 
 `candidate --cwd <dir>` prints the band's one-line summary, or `null`.
@@ -146,14 +141,10 @@ A review's slug is the key made file-name safe (`[^A-Za-z0-9._-]+` → `-`, 80 c
 
 ## 4. The patch index
 
-The patch file is the source of truth, and the app keeps a few numbers per file, not the text.
+The patch file is the source of truth, and the collector keeps a few numbers per file, not the text.
 
-- **Scan** (`patch/`): one pass over the file in 1 MiB reads, byte level, no string decoding. For each file it records the byte offset, path, previous path, status, flags (binary, generated, mode-only), additions, deletions, row count and a review key; for each hunk it records the old and new start and length. The result is a table of typed arrays, so 20 000 files cost a few megabytes. Costly-to-rescan hunk tables of huge files are retained; others are rescanned on demand.
-- **Review key**: a hash of the start of the file's diff (its header lines), seeded by a random per-repo seed. Reviewed marks are stored under it, so a mark follows a file whose diff has not changed.
-- **Line index**: built per file when it is first shown, in short slices so a key is never stuck behind it. It records row starts, row kinds and checkpoints of the old and new line numbers every 256 rows. It stops at 8 000 000 rows per file and says so; a file with a single line of hundreds of megabytes costs one row.
-- **Reads**: `PatchReader` reads the file by byte offset through a cache of 64 blocks of 256 KiB each. Row text is cut out of those blocks and decoded only for the rows on screen, with the cut moved off a split UTF-8 character.
-
-Generated paths (lockfiles, `dist/`, minified files, snapshots) and binary files are flagged at scan time and skipped by the analyzer and the highlighter.
+- **Scan** (`patch/`): one pass over the file in 1 MiB reads, byte level, no string decoding. For each file it records the byte offset, path, previous path, status, whether it is binary, additions and deletions. The result is a table of typed arrays, so 20 000 files cost a few megabytes.
+- **Hunks**: the old and new start and length of each hunk of one file, read by rescanning that file's bytes when a note or a seed summary needs them.
 
 ## 5. Analysis
 
@@ -224,47 +215,20 @@ User requests come from the session's user-role messages, oldest first. `<system
   - Drop groups left with no files. Files in no group → a final group `Uncategorized` (`other`), in patch order.
 - The result is written to `analysis.json` through a temporary file and a rename. The `--review-id` must match the session's, so a late answer for an older run is refused.
 
-Before an analysis lands, `analysis.json` holds the seed grouping with status `pending`. A failure leaves the seed grouping in place, with the reason shown in the summary panel. The pane notices when the file changes and loads the analysis, and it stops showing the pending state after 16 minutes.
+Before an analysis lands, `analysis.json` holds the seed grouping with status `pending`. A failure leaves the seed grouping in place, with the reason shown in the pane. The pane notices when the file changes and loads the analysis, and it stops showing the pending state after 16 minutes.
 
-## 6. The app
+## 6. The review block
 
-### 6.1 Data pipeline
+`rex/review_changes_block/init.lua` registers the block type `dev.review-changes.review` with one option, `session`, a review directory. Rex runs it as Lua 5.1, where `\xHH` escapes do not exist and bytes are written `\ddd`. The user's Rex config loads it with `rex.plugin`, and `rex api call server.plugin_restart '{"name":"review-changes"}'` loads an edit.
 
-```
-git diff ──► patch.diff (file) ──► scan ──► file table + hunk tables (typed arrays)
-                                     │
-analyzer answer ──► ingest ──► analysis.json (groups, notes, visuals)
-                                     │
-pane process: load table + analysis ──► per-file line index (on demand)
-                                     ──► rows for the viewport (materialised on demand)
-                                     ──► sanitizer ──► frame writer ──► terminal
-                                     └─► highlight worker (colours, off the input path)
-```
+- **Layout.** The list of groups stays on the left, at most 48 columns wide. An open group shows its files as a tree of folders. The right side follows the cursor: the group's summary, or the selected file's diff and no other file's.
+- **Movement.** `MOTIONS` maps every key to its action, and several keys may share one. In a diff, `j` and `k` go from change to change, and scroll through a change taller than the pane before leaving it. The arrow keys and the wheel scroll by line.
+- **Wrapping.** Changed lines wrap at the pane's width. A line over 20 000 bytes is cut and says how much is left.
+- **Loading.** While the analysis is pending the list shows a spinner and the time, and the seed groups can already be read. When the groups arrive the reader stays on the same file and line.
+- **State.** The cursor, the open group and the scroll position are in the block's saved state, so they survive a restart of the plugin. The parsed patch is a cache, rebuilt from the review directory.
+- **Hidden characters.** Every string from a review goes through `clean` before it is drawn (section 12).
 
-### 6.2 Lazy reads and viewport-only rows
-
-- The pane process opens the patch by file descriptor and never holds the diff in memory. A frame asks the main view for a window of rows; the view reads those rows' bytes from the patch (section 4), builds display text for them alone, and drops them after the frame.
-- The file list, the group list and the tree are views over the typed tables. A list of 20 000 files draws the rows on screen, and the filter works on the table's paths without building a row for every file.
-- Word-level diffs are computed for the visible changed rows only.
-- The frame writer keeps the last frame and writes only the parts that changed, inside synchronised-output markers so the terminal presents a frame at once.
-
-### 6.3 Highlighting off the input path
-
-Syntax colour comes from a worker (`assets/highlight-worker.js`) that opens the patch itself by path and inode, so no text crosses the thread boundary. The main thread requests a window of rows for a file; the worker returns colour runs as typed arrays, and the main thread repaints when they arrive. Keys never wait for it: a row with no runs yet draws plain.
-
-- Chunks of 256 rows, queued by recency, cached up to 8 MiB.
-- Binary, generated, unknown-language and over-8-MiB files are never sent.
-- The client stops a job that runs over a second, restarts the worker when its memory passes 220 MiB, and turns highlighting off for the session after two worker failures.
-
-### 6.4 The sanitizer choke point
-
-All text on the screen comes from `sanitizeLine`, which returns a branded display type. The row source, the frame writer and the width helpers accept only that type, so a raw string cannot be drawn: the compiler refuses it. A literal with fixed text goes through `trustedLiteral`, which throws on any control or invisible character. See section 12 for what the sanitizer neutralises.
-
-### 6.5 Interaction
-
-Panels: summary (`1`), groups (`2`), files and diff (`3`, `0` focuses the diff). The keymap is a table of bindings per panel; the footer shows the highest-priority bindings of the focused panel, with `1`, `2`, `3` always first, and `?` lists them all. Review marks are appended to a per-repo log under `reviewed/` and loaded at launch.
-
-The app uses the alternate screen with raw mode and bracketed paste, and turns line wrap off. It does not enable mouse reporting. It handles the resize, suspend and continue signals. `Z` runs `rex zoom` for the pane when `REX_BIN_DIR` is set.
+The block does not draw the analyzer's file notes, line notes, visuals, or "look closely" flags on files yet, though `analysis.json` holds them.
 
 ## 7. Mod flow (`hooks/run.ts` + `hooks/register.tsx`)
 
@@ -278,21 +242,19 @@ State atoms (contract in `types/index.d.ts`): `candidate` (the band's summary), 
 3. `session.receive` and `session.append`: the analyzer's hand-back (section 12).
 4. `turn.complete`: deliver an agent's answer to its waiter, or refresh the candidate for the main conversation.
 5. `command.run`: `startReview(args)`; the toast carries the person-facing message and the command answer carries the model-facing text.
-6. `ui.render` for `AbovePrompt`: yields when there is a survey or the band is hidden. Otherwise one row: progress while a run is active, else the candidate's summary with **Review in pane** (`v`; **Review** outside Rex), **Open pane** (`p`, when a pane is known and the session is in Rex) and **Hide**.
+6. `ui.render` for `AbovePrompt`: yields when there is a survey, the band is hidden, or the session is outside Rex. Otherwise one row: progress while a run is active, else the candidate's summary with **Review in pane** (`v`), **Open pane** (`p`, when a pane is known) and **Hide**.
 
 ### run.ts
 1. A second run while one is active answers `A review is already running`.
-2. Read the user-role messages of the session (each cut to 4 001 characters), find bun, check that the app bundle exists, and call `collect` (section 3.1). If bun fails to start, forget the cached path and look once more.
+2. Outside Rex (no `REX_BLOCK`), answer that the plugin needs Rex and stop. Otherwise read the user-role messages of the session (each cut to 4 001 characters), find bun, check that the collector's bundle exists, and call `collect` (section 3.1). If bun fails to start, forget the cached path and look once more.
 3. A result that is not collected answers with its message. The person sees the detailed one; the model gets a generic one.
-4. Show the pane (below). Then, if the analysis is already current (same patch digest, ready analysis), stop: the run is done.
+4. Show the pane (below). If it did not open, answer with the reason and stop, because nobody would see the analysis. If the analysis is already current (same patch digest, ready analysis), stop: the run is done.
 5. Otherwise spawn the analyzer with the prompt `collect` returned, `cwd` the repo root. A denied or failed spawn goes straight to the failure path. Phase `analyzing`, and the command returns; the rest continues in the background.
 6. Wait up to 15 minutes for the answer, then call `ingest` with it (or with `--failed <reason>` when the analyzer ended without an answer). Toast `Analysis landed for <label>` or the failure. Clear the run and refresh the candidate.
 
-Showing the pane:
-- Outside Rex (no `REX_BLOCK` or `REX_SESSION`): remember the review and put the open command line in the answer.
-- Inside Rex: if a pane from an earlier run is alive (`rex block inspect`), focus it when it shows this review with a current analysis, and close it otherwise. Then `rex split -s <session> -b <block> --split=right --ratio 70 --label review-changes --shell=none -c <plugin directory> --json -- bun --no-env-file <bundle> open <review dir>`, and keep the block id it returns. A failure to split falls back to the command line.
+Showing the pane: if a pane from an earlier run is alive (`rex block inspect`), focus it when it shows this review with a current analysis, and close it otherwise. Then `rex block new -s <session> -b <block> --split=right --ratio 70 --label review-changes --json dev.review-changes.review '{"session":"<review dir>"}'`, and keep the block id it returns. Rex refuses an unknown block type with a non-zero exit, which is how a missing Rex config line shows up.
 
-The answer to the model is built from counts and the generic label only (section 12). **Open pane** focuses the stored block, or splits a new one for the stored review.
+The answer to the model is built from counts and the generic label only (section 12). **Open pane** focuses the stored block, or opens a new one for the stored review.
 
 ## 8. Error handling summary
 
@@ -301,32 +263,32 @@ The answer to the model is built from counts and the generic label only (section
 | bad argument | command output: message + usage |
 | not a repo / unknown rev / nothing to review / PR of another repo / gh missing or unauthenticated / more than 50 000 files / diff over 4 GiB | command output (or toast from the button): the message |
 | bun missing | command output with where to get bun |
-| app bundle missing | command output asking for `bun run build:tui` |
-| no Rex around, or the split fails | command output with the line to run in another terminal |
-| spawn denied / analyzer error / aborted / timeout / unparseable answer | the pane keeps the grouping by directory and shows the reason in the summary panel; toast with the failure |
+| collector bundle missing | command output asking for `bun run build:tui` |
+| no Rex around | command output saying the plugin needs Rex |
+| the pane does not open | command output with Rex's reason and a pointer to the README's install step; no analysis runs |
+| spawn denied / analyzer error / aborted / timeout / unparseable answer | the pane keeps the grouping by directory and shows the reason; toast with the failure |
 | a second run while one runs | "A review is already running" |
-| the app crashes | the screen is restored; the error text is in `crash.log` in the review directory |
+| the block cannot read the review | the reason, in the pane |
 
 ## 9. Tests (behaviours only; no change detectors)
 
 Every expected value is written out by hand. The fakes are a command runner keyed by argv and harness hooks beneath the plugin. Nothing asserts that "X was called". `CODING_STANDARDS.md` has the rules.
 
-- `plugins/review-changes/hooks/__test__/` (`claude plugin test`): the run's phases through an in-memory engine (collect refusal, Rex and no-Rex outcomes, analysis already current, answer to ingest, failure to ingest), the Rex argv, the bun lookup, and the harness test of the command, the band on `terminal` and `desktop`, and the hand-back handling.
-- `tui/src/**/__test__/` (`bun run test:tui`, bun's runner): target grammar and git resolution against a fake runner; the command runner's environment scrubbing and size caps; pull request routing; the patch scan against hand-written patches (modified, new, deleted, renamed, binary, quoted paths, a huge line); the line index and its row cap; ingest normalisation (unknown paths, duplicates, leftovers, notes outside hunks, visuals); the large prompt; the sanitizer (escape sequences, bidirectional controls, joiners, combining marks, width); the input parser (split sequences, paste); word diff; the filter; the frame writer's diff of frames.
-- The viewport, the worker and the full UI have no unit tests; `bun run bench:tui` drives the real bundle in a pseudo-terminal (section 13).
+- `plugins/review-changes/hooks/__test__/` (`claude plugin test`): the run's phases through an in-memory engine (collect refusal, outside Rex, a pane that does not open, analysis already current, answer to ingest, failure to ingest), the Rex argv, the bun lookup, and the harness test of the command, the band on `terminal` and `desktop`, and the hand-back handling.
+- `tui/src/**/__test__/` (`bun run test:tui`, bun's runner): target grammar and git resolution against a fake runner; the command runner's environment scrubbing and size caps; pull request routing; the patch scan against hand-written patches (modified, new, deleted, renamed, binary, quoted paths, a huge line); ingest normalisation (unknown paths, duplicates, leftovers, notes outside hunks, visuals); the large prompt; the built collector against a repo that tries to hijack bun.
+- The review block has no automated tests. Check it by hand in a separate Rex server (`rex server run --listen unix://<dir>/s.sock --state-dir <dir>/state --config <dir>/init.lua`, with `REX_SERVER` set to that socket), where `rex send-key` and `rex capture` drive it and read its screen.
 
 ## 10. Checks (run once, before handing back)
 
 ```
 bun install
-bun run build:tui               # writes plugins/review-changes/assets/review-changes.js and highlight-worker.js; fails over 3 MiB
-bun run typecheck               # the plugin's hooks and the app, each with its own tsconfig
+bun run build:tui               # writes plugins/review-changes/assets/review-changes.js; fails over 3 MiB
+bun run typecheck               # the plugin's hooks and the collector, each with its own tsconfig
 bun run test                    # claude plugin test plugins/review-changes && bun run test:tui
 bun run validate                # claude plugin validate . && claude plugin validate plugins/review-changes
-bun run bench:tui               # when the app's drawing, scanning or highlighting changed
 ```
 
-`build:tui` also fails when any file under `tui/src` other than the output module and the entry writes to a stream, so the sanitizer's choke point stays the only way to the screen.
+`build:tui` also fails when any file under `tui/src` other than the entry writes to a stream, because the mod parses what the collector prints.
 
 `tsconfig.plugin.json` (root, outside the plugin) has the header's options + `allowImportingTsExtensions` and includes the plugin's `.claude-plugin/types`, `hooks` and `types`. `tui/tsconfig.json`: `lib: ["es2023"]`, `moduleResolution: "bundler"`, `strict`, `noUncheckedIndexedAccess`, `verbatimModuleSyntax`, `types: ["bun"]`.
 
@@ -337,48 +299,26 @@ E2E (manual): inside a Rex pane, from a repo with an open pull request, `claude 
 ```
 /plugin install review-changes --marketplace pt-hieu/review-changes
 ```
-(`y` to add the marketplace, then a scope.) A local clone works as a folder marketplace too: `--marketplace <path to this repo>`. A folder marketplace with a relative `source` is read from the folder itself, so after edits `/reload-plugins` picks them up. While developing, use `claude --plugin-dir plugins/review-changes`. The plugin needs bun on the machine; it looks for `bun` on the path, then `~/.bun/bin/bun`, `/opt/homebrew/bin/bun` and `/usr/local/bin/bun`.
+(`y` to add the marketplace, then a scope.) A local clone works as a folder marketplace too: `--marketplace <path to this repo>`. A folder marketplace with a relative `source` is read from the folder itself, so after edits `/reload-plugins` picks them up. While developing, use `claude --plugin-dir plugins/review-changes`. The Rex config has to load the review block; `README.md` has the lines to add. The plugin needs bun on the machine; it looks for `bun` on the path, then `~/.bun/bin/bun`, `/opt/homebrew/bin/bun` and `/usr/local/bin/bun`.
 
 ## 12. Security model
 
 Everything in a diff is chosen by the author of the change: file contents, paths, branch names, commit messages, the pull request title and body. The analyzer reads it, so what the analyzer writes is chosen by the author too. The reviewer is the one person who must never be surprised by it.
 
-- **Terminal escapes.** Raw escape sequences in a diff could move the cursor, rewrite the screen, set the title, or ask the terminal to answer with text. The sanitizer (section 6.4) turns every C0 control and DEL into its visible control picture, shows invisible, bidirectional-override and other format characters as `<U+XXXX>` (bidirectional ones highlighted as warnings), caps combining marks per base character, expands tabs, and keeps the width tables the layout uses in step with what it emits. A joiner between two pictographs is the one invisible character that passes. Input has the same care: a paste is cut at 4 096 characters, an escape sequence at 64 bytes.
-- **Where bun reads configuration.** Bun loads `.env` and `bunfig.toml` from the current directory. The mod therefore never runs the app with the repo as its cwd: every launch uses the plugin directory (the app receives the repo through `--cwd`), and every launch passes `--no-env-file`. The bun lookup runs in the plugin directory too. A shell launch is the user's own command, so bun can't be protected from inside the app: running it in the repo lets that repo's `bunfig.toml` preload run. The README therefore tells users to start it from the plugin directory with `--no-env-file` and `--cwd <repo>`.
+- **Hidden and control characters.** Raw escape sequences in a diff could steer a terminal, and invisible or bidirectional characters could make code read differently from what it does. The block's `clean` turns control characters into `?` and shows invisible and bidirectional ones as `<U+XXXX>`. A joiner stays only between two characters outside ASCII, where emoji and some scripts need it.
+- **Where bun reads configuration.** Bun loads `.env` and `bunfig.toml` from the current directory. The mod therefore never runs the collector with the repo as its cwd: every launch uses the plugin directory (the collector receives the repo through `--cwd`), and every launch passes `--no-env-file`. The bun lookup runs in the plugin directory too.
 - **Git.** A repo can configure hooks, a filesystem monitor, external diff drivers, text conversion and pagers. The runner drops the inherited `GIT_DIR`, `GIT_WORK_TREE`, `GIT_INDEX_FILE`, object-directory, config, external-diff, exec-path, template, attribute and pager variables, then sets `GIT_CONFIG_*` to turn `core.hooksPath` to `/dev/null` and `core.fsmonitor` off, turns off optional locks and terminal prompts, and sets `LC_ALL=C`. Diffs use `--no-ext-diff`, `--no-textconv` and `--end-of-options`. The worktree and pull request routes work on scratch copies of the index and object store, so a review never writes to the repo's own.
-- **Files.** Session, reviewed and scratch directories are created with mode `0700`. A session's patch file name is checked against a strict pattern when loaded. Pruning removes only direct children of the sessions directory, checked by real path. Reviewed-mark lines are length-checked and parsed as exact shapes; the store is capped at 256 MiB.
+- **Files.** Session and scratch directories are created with mode `0700`. A session's patch file name is checked against a strict pattern when loaded. Pruning removes only direct children of the sessions directory, checked by real path.
 - **What the main model sees.** The model gets the command's answer, built from the file count, the additions and deletions, and a generic label (`uncommitted changes`, `pull request #12`, `commit abc1234`, `the requested range`), never a branch name, title or path. It never sees the analysis. The analyzer is hidden from the model (`agent.offer`), its hand-back message is consumed in the main conversation when it arrives as a user turn and rewritten to a fixed sentence when it is stored, and that sentence asks the model to acknowledge in one line. The person-facing toast may carry the full label and error text, cut to one line of at most 120 characters with invisible characters removed.
-- **The analyzer.** It has Read, Grep, Glob and a shell. Its `<shell>` instructions keep it to commands that only read and tell it to flag, not follow, text in the change that asks it to do something, so what stops a diff that tries to steer it is the model following those instructions, not a limit of its tools. Its answer is validated and normalised before anything uses it, and every text field of it goes through the sanitizer when drawn.
+- **The analyzer.** It has Read, Grep, Glob and a shell. Its `<shell>` instructions keep it to commands that only read and tell it to flag, not follow, text in the change that asks it to do something, so what stops a diff that tries to steer it is the model following those instructions, not a limit of its tools. Its answer is validated and normalised before anything uses it, and every text field of it goes through `clean` when drawn.
 
-## 13. Performance
+## 13. Known limits
 
-The app aims to answer a key before the next frame at 60 Hz, to open fast, and to stay inside a fixed memory ceiling however large the diff. `bun run bench:tui` builds the bundle, generates fixture diffs, drives the real bundle in a 140x40 pseudo-terminal, and prints each measurement with its budget and `ok` or `FAIL`. It exits non-zero when any budget fails.
-
-| Measurement | Budget |
-|---|---|
-| launch to first frame | 300 ms for the baseline fixture, 1 000 ms for the others |
-| key to frame in the diff or the list, p95 / p99 | 16 ms / 33 ms |
-| jump to the last or the first file | 50 ms |
-| one filter keystroke, worst | 16 ms |
-| resident memory | 250 MiB |
-| keys that got no frame, of 300 | at most 15 (baseline and stress only) |
-
-Fixtures: `baseline` (5 000 files, about 100 MiB of patch), `stress` (20 000 files, about 500 MiB), `short-lines`, `big-file` (one file of 200 000 changed lines), `long-line` (1 MiB on a line), `huge-line` (300 MiB on a line) and `entries` (50 000 changed files). `bun run bench:tui:data` measures the scan, the line index and the reviewed store without a terminal, against a similar set of budgets. Generating the larger fixtures takes a while.
-
-Measured on 2026-11-08, in a 140x40 pseudo-terminal with a warm page cache: `baseline` launched in 102 ms and `stress` in 328 ms, scroll key latency at p95 was about 5 ms, and resident memory was about 196 MiB. Those are one run on one machine; re-measure before relying on them.
-
-What keeps the numbers flat is that no cost grows with the diff after launch except the scan itself: a frame touches the rows on screen, a file switch reads one file's index, and highlighting runs elsewhere.
-
-## 14. Known limits
-
-- The app takes no mouse or wheel input.
-- A file indexes at most 8 000 000 rows; the diff pane says when rows were cut.
+- The block reads the whole patch into memory, and a very large diff takes longer to open. A diff of 21 000 lines answered a key in about 50 ms on 2026-12-24, on one machine.
 - More than 50 000 changed files, or a diff over 4 GiB, is refused.
-- The app restores the terminal on every signal it can catch, and on a crash. A signal that cannot be caught (SIGKILL) leaves the terminal in the alternate screen with raw mode on; `reset` or closing the pane fixes it.
-- Highlighting skips files over 8 MiB of patch and unknown languages.
 
-## 15. Not yet verified
+## 14. Not yet verified
 
 - The pull request routes against a real remote: the large-diff fetch path, and the shallow and no-matching-remote refusals, have only run against fakes.
 - The analyzer path ran live once, on 2026-11-08: a real session produced groups and a summary. The failure and timeout paths have run only against fakes.
-- Behaviour on terminals other than Rex's.
+- The block on a diff of thousands of files.

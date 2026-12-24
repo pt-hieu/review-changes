@@ -94,7 +94,7 @@ export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await $.command.register({
       name: 'review-changes',
-      description: 'Group the current repo’s changes by concern and review them in a terminal pane beside this session',
+      description: 'Group the current repo’s changes by concern and review them in a Rex pane beside this session',
       argumentHint: '[#pr | --worktree | rev | A...B | A..B]',
     })
 
@@ -151,13 +151,16 @@ export const register: Register = on => {
     const offer = await read($, candidate)
     const lastPane = await read($, pane)
     const isInRex = parseHookEnvironment(await readRexEnvironment($)).rex !== null
+
+    if (!isInRex) return next(e)
+
     const isRunning = runningReview !== null && runningReview.runId === currentRunId()
 
     if (!isRunning && offer === null && lastPane === null) return next(e)
 
     const { Box, Button, Text } = $.ui.resolve(e)
     const otherBands = await next(e)
-    const canOpenPane = lastPane !== null && isInRex
+    const canOpenPane = lastPane !== null
     const buttonWidths = [
       HIDE_BUTTON_COLUMNS,
       ...(canOpenPane ? [OPEN_PANE_BUTTON_COLUMNS] : []),
@@ -182,7 +185,7 @@ export const register: Register = on => {
           {!isRunning && offer ? (
             <Button
               key="review"
-              label={isInRex ? 'Review in pane' : 'Review'}
+              label="Review in pane"
               variant="primary"
               hotkey="v"
               onPress={() => void startReviewWithToast(reviewEngineOf($), '')}

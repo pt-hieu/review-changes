@@ -2,7 +2,7 @@ import { describe, expect, mock, test } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
 import { forgetBunPath } from '../bun.ts'
-import { BUN_PATH, COLLECTED, EXPECTED_SPLIT } from './fakeWorld.ts'
+import { BUN_PATH, COLLECTED, EXPECTED_OPEN } from './fakeWorld.ts'
 
 const BAND_PROPS = {
   hasSurvey: false,
@@ -19,7 +19,6 @@ const REX_ENVIRONMENT: Record<string, string> = { REX_BLOCK: 'block-1', REX_SESS
 type Reply = { exitCode: number; stdout?: string }
 
 const APP = 'APP'
-const SPLIT = EXPECTED_SPLIT.map(argument => (argument.endsWith('review-changes.js') ? APP : argument)).join(' ')
 
 function normalized(argv: readonly string[]): string {
   const appArgument = argv.find(argument => argument.endsWith('/assets/review-changes.js'))
@@ -68,7 +67,7 @@ function drawEngineBand(on: On) {
 }
 
 describe('/review-changes', () => {
-  test('opens the split pane through rex and answers with counts only', async ($, on) => {
+  test('opens the review pane through rex and answers with counts only', async ($, on) => {
     const commands: string[][] = []
     fakeSession(on)
     fakeEnvironment(on, REX_ENVIRONMENT)
@@ -77,7 +76,7 @@ describe('/review-changes', () => {
       {
         [`test -f ${APP}`]: { exitCode: 0 },
         [`${BUN_PATH} --no-env-file ${APP} collect --cwd /repo`]: { exitCode: 0, stdout: `${JSON.stringify({ ...COLLECTED, isAnalysisCurrent: true })}\n` },
-        [SPLIT]: { exitCode: 0, stdout: '{"block_ids":["block-2"]}\n' },
+        [EXPECTED_OPEN.join(' ')]: { exitCode: 0, stdout: '{"block_ids":["block-2"]}\n' },
       },
       commands,
     )
@@ -120,7 +119,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
       expect(await ui.find({ type: 'Text', text: 'engine band' })).toBeDefined()
     })
 
-    test('labels the button plainly outside Rex and offers no pane to open', async ($, on) => {
+    test('leaves the band to the engine outside Rex', async ($, on) => {
       fakeSession(on)
       drawEngineBand(on)
       fakeEnvironment(on, { HOME: '/home/ada' })
@@ -128,8 +127,8 @@ for (const surface of ['terminal', 'desktop'] as const) {
       await $.session.start({ cwd: '/repo', surface: null, isInteractive: true })
       const ui = await $.ui.mount({ plugin: 'review-changes', surface, component: 'AbovePrompt', props: BAND_PROPS })
 
-      expect((await ui.find({ key: 'review' }))?.props.label).toBe('Review')
-      expect(await ui.find({ key: 'open-pane' })).toBeUndefined()
+      expect(await ui.find({ key: 'review' })).toBeUndefined()
+      expect(await ui.find({ type: 'Text', text: 'engine band' })).toBeDefined()
     })
 
     test('leaves the band to the engine when there is nothing to review', async ($, on) => {

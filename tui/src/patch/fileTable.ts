@@ -58,8 +58,6 @@ export type FileTableEntry = {
   flags: number
   additions: number
   deletions: number
-  rowCount: number
-  reviewKey: number
 }
 
 export class HunkTable {
@@ -70,7 +68,6 @@ export class HunkTable {
     readonly oldLines: Uint32Array,
     readonly newStart: Uint32Array,
     readonly newLines: Uint32Array,
-    readonly rowCount: Uint32Array,
   ) {}
 }
 
@@ -89,10 +86,6 @@ export class FileTable {
   readonly flags: Uint8Array
   readonly additions: Uint32Array
   readonly deletions: Uint32Array
-  readonly rowCount: Uint32Array
-  readonly reviewKey: Float64Array
-
-  readonly retainedHunks: ReadonlyMap<number, HunkTable>
 
   private cachedSortedOrder: Uint32Array | undefined
 
@@ -102,7 +95,6 @@ export class FileTable {
 
     this.fileCount = fileCount
     this.hunkCount = hunkCount
-    this.retainedHunks = builder.retainedHunks
     this.patchByteLength = patchByteLength
     this.patchLineCount = patchLineCount
     this.patchOffset = builder.patchOffset.subarray(0, fileCount + 1)
@@ -118,8 +110,6 @@ export class FileTable {
     this.flags = builder.flags.subarray(0, fileCount)
     this.additions = builder.additions.subarray(0, fileCount)
     this.deletions = builder.deletions.subarray(0, fileCount)
-    this.rowCount = builder.rowCount.subarray(0, fileCount)
-    this.reviewKey = builder.reviewKey.subarray(0, fileCount)
   }
 
   pathBytesOf(fileIndex: number): Uint8Array {
@@ -194,7 +184,6 @@ export class FileTable {
 export class FileTableBuilder {
   fileCount = 0
   hunkCount = 0
-  readonly retainedHunks = new Map<number, HunkTable>()
   patchOffset: Float64Array
   patchStartLine: Uint32Array
   firstHunk: Uint32Array
@@ -217,34 +206,28 @@ export class FileTableBuilder {
     this.flags = new Uint8Array(files)
     this.additions = new Uint32Array(files)
     this.deletions = new Uint32Array(files)
-    this.rowCount = new Uint32Array(files)
-    this.reviewKey = new Float64Array(files)
     this.hunkOffset = new Float64Array(hunks)
     this.hunkOldStart = new Uint32Array(hunks)
     this.hunkOldLines = new Uint32Array(hunks)
     this.hunkNewStart = new Uint32Array(hunks)
     this.hunkNewLines = new Uint32Array(hunks)
-    this.hunkRowCount = new Uint32Array(hunks)
   }
   previousPathLength: Uint32Array
   status: Uint8Array
   flags: Uint8Array
   additions: Uint32Array
   deletions: Uint32Array
-  rowCount: Uint32Array
-  reviewKey: Float64Array
   hunkOffset: Float64Array
   hunkOldStart: Uint32Array
   hunkOldLines: Uint32Array
   hunkNewStart: Uint32Array
   hunkNewLines: Uint32Array
-  hunkRowCount: Uint32Array
 
-  addHunk(offset: number, oldStart: number, oldLines: number, newStart: number, newLines: number): number {
+  addHunk(offset: number, oldStart: number, oldLines: number, newStart: number, newLines: number): void {
     const index = this.hunkCount
     this.hunkCount = index + 1
 
-    if (!this.isRecordingHunks) return index
+    if (!this.isRecordingHunks) return
 
     if (index >= this.hunkOffset.length) {
       this.hunkOffset = grown(this.hunkOffset, index + 1)
@@ -252,7 +235,6 @@ export class FileTableBuilder {
       this.hunkOldLines = grown(this.hunkOldLines, index + 1)
       this.hunkNewStart = grown(this.hunkNewStart, index + 1)
       this.hunkNewLines = grown(this.hunkNewLines, index + 1)
-      this.hunkRowCount = grown(this.hunkRowCount, index + 1)
     }
 
     this.hunkOffset[index] = offset
@@ -260,22 +242,6 @@ export class FileTableBuilder {
     this.hunkOldLines[index] = oldLines
     this.hunkNewStart[index] = newStart
     this.hunkNewLines[index] = newLines
-
-    return index
-  }
-
-  setHunkRowCount(hunkIndex: number, rowCount: number): void {
-    if (this.isRecordingHunks) this.hunkRowCount[hunkIndex] = rowCount
-  }
-
-  resetHunks(): void {
-    this.hunkCount = 0
-  }
-
-  copyOfHunks(): HunkTable {
-    const hunks = this.buildHunks()
-
-    return new HunkTable(hunks.count, hunks.offset.slice(), hunks.oldStart.slice(), hunks.oldLines.slice(), hunks.newStart.slice(), hunks.newLines.slice(), hunks.rowCount.slice())
   }
 
   buildHunks(): HunkTable {
@@ -288,7 +254,6 @@ export class FileTableBuilder {
       this.hunkOldLines.subarray(0, count),
       this.hunkNewStart.subarray(0, count),
       this.hunkNewLines.subarray(0, count),
-      this.hunkRowCount.subarray(0, count),
     )
   }
 
@@ -308,8 +273,6 @@ export class FileTableBuilder {
       this.flags = grown(this.flags, index + 2)
       this.additions = grown(this.additions, index + 2)
       this.deletions = grown(this.deletions, index + 2)
-      this.rowCount = grown(this.rowCount, index + 2)
-      this.reviewKey = grown(this.reviewKey, index + 2)
     }
 
     if (pathEnd > this.pathBytes.length) this.pathBytes = grown(this.pathBytes, pathEnd)
@@ -326,8 +289,6 @@ export class FileTableBuilder {
     this.flags[index] = entry.flags
     this.additions[index] = entry.additions
     this.deletions[index] = entry.deletions
-    this.rowCount[index] = entry.rowCount
-    this.reviewKey[index] = entry.reviewKey
     this.fileCount = index + 1
   }
 

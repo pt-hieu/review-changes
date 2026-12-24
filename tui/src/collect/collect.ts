@@ -24,7 +24,7 @@ import { isRecord, memberOf } from '../json.ts'
 import type { FileTable } from '../patch/fileTable.ts'
 import { PatchReader } from '../patch/patchReader.ts'
 import { scanPatch } from '../patch/scanIndex.ts'
-import { parseReviewSession } from '../session/loadReview.ts'
+import { parseReviewSession } from '../session/readSession.ts'
 import { AnalysisStatus } from '../types.ts'
 import { createCommandRunner } from './commandRunner.ts'
 import { MAXIMUM_CHANGED_ENTRIES } from './diffCommand.ts'
@@ -170,7 +170,7 @@ async function collectUnchecked(input: CollectInput, workingDirectory: string): 
   const sessionsDirectory = join(reviewRoot, 'sessions')
   const temporaryRoot = join(reviewRoot, 'tmp')
 
-  for (const directory of [sessionsDirectory, temporaryRoot, join(reviewRoot, 'reviewed')]) mkdirSync(directory, { recursive: true, mode: 0o700 })
+  for (const directory of [sessionsDirectory, temporaryRoot]) mkdirSync(directory, { recursive: true, mode: 0o700 })
 
   pruneTemporaryEntries(temporaryRoot, Date.now())
 
@@ -193,7 +193,7 @@ async function collectUnchecked(input: CollectInput, workingDirectory: string): 
     const reader = new PatchReader(patchTemporaryPath)
 
     try {
-      const table = scanPatch(reader.descriptor, reader.byteLength, { seed: 1 })
+      const table = scanPatch(reader.descriptor, reader.byteLength)
 
       if (table.fileCount === 0) return { isCollected: false, message: `No changes in ${label}.`, modelMessage: `No changes in ${modelLabel}.` }
 

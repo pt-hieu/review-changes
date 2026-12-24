@@ -19,9 +19,3 @@ export function optionalString(value: unknown): string | undefined {
 export function isNonNegativeInteger(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= 0
 }
-
-export function errorCodeOf(error: unknown): string | undefined {
-  if (!(error instanceof Error) || !('code' in error)) return undefined
-
-  return typeof error.code === 'string' ? error.code : undefined
-}

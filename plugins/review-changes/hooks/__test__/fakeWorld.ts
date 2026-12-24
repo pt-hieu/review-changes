@@ -25,11 +25,10 @@ export const COLLECTED: CollectedReview = {
 export const IN_REX: RexEnvironment = { block: 'block-1', session: 'session-1', binaryDirectory: '/rex/bin', home: '/home/ada' }
 export const OUTSIDE_REX: RexEnvironment = { home: '/home/ada' }
 
-export const EXPECTED_SPLIT = [
-  '/rex/bin/rex', 'split', '-s', 'session-1', '-b', 'block-1',
-  '--split=right', '--ratio', '70', '--label', 'review-changes',
-  '--shell=none', '-c', '/plugin', '--json',
-  '--', BUN_PATH, '--no-env-file', APP_PATH, 'open', REVIEW_DIRECTORY,
+export const EXPECTED_OPEN = [
+  '/rex/bin/rex', 'block', 'new', '-s', 'session-1', '-b', 'block-1',
+  '--split=right', '--ratio', '70', '--label', 'review-changes', '--json',
+  'dev.review-changes.review', `{"session":"${REVIEW_DIRECTORY}"}`,
 ]
 
 export function createWorld(options: {
@@ -58,7 +57,7 @@ export function createWorld(options: {
     [`${BUN_PATH} --no-env-file ${APP_PATH} collect --cwd /repo`]: { exitCode: 0, stdout: `${JSON.stringify(options.collected ?? COLLECTED)}\n` },
     [`${BUN_PATH} --no-env-file ${APP_PATH} candidate --cwd /repo`]: { exitCode: 0, stdout: 'null\n' },
     '/rex/bin/rex block inspect block-9 -s session-1': { exitCode: 3 },
-    [EXPECTED_SPLIT.join(' ')]: { exitCode: 0, stdout: '{"anchor_id":"a","block_ids":["block-2"],"split_ids":["s"],"revision":4}\n' },
+    [EXPECTED_OPEN.join(' ')]: { exitCode: 0, stdout: '{"anchor_id":"a","block_ids":["block-2"],"split_ids":["s"],"revision":4}\n' },
     ...options.replies,
   }
   const engine: ReviewChangesEngine = {

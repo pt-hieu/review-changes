@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { errorCodeOf, isNonNegativeInteger, isRecord, memberOf, optionalString, stringOr } from '../json.ts'
+import { isNonNegativeInteger, isRecord, memberOf, optionalString, stringOr } from '../json.ts'
 import { ReviewLineSide } from '../review/types.ts'
 
 describe('isRecord', () => {
@@ -38,16 +38,5 @@ describe('isNonNegativeInteger', () => {
     expect(isNonNegativeInteger(-1)).toBe(false)
     expect(isNonNegativeInteger(1.5)).toBe(false)
     expect(isNonNegativeInteger('3')).toBe(false)
-  })
-})
-
-describe('errorCodeOf', () => {
-  test('reads the code of a system error', () => {
-    expect(errorCodeOf(Object.assign(new Error('missing'), { code: 'ENOENT' }))).toBe('ENOENT')
-  })
-
-  test('gives undefined for an error without a code or a thrown non-error', () => {
-    expect(errorCodeOf(new Error('plain'))).toBeUndefined()
-    expect(errorCodeOf('ENOENT')).toBeUndefined()
   })
 })

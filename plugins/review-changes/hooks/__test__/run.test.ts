@@ -4,14 +4,17 @@ import { BUN_MISSING_MESSAGE } from '../bun.ts'
 import {
   ANALYZER_FINISHED_NOTIFICATION,
   ANALYZER_NOT_FOR_DELEGATION_NOTIFICATION,
+  BLOCK_SETUP_HINT,
+  NOT_IN_REX_MESSAGE,
   analyzerAgentIdsAmong,
   deliver,
   isFromAnalyzer,
+  openPane,
   startReview,
   withoutAnalyzerAnswer,
 } from '../run.ts'
 import { SessionMessageRole } from '../types.ts'
-import { APP_PATH, BUN_PATH, COLLECTED, EXPECTED_SPLIT, IN_REX, OUTSIDE_REX, REVIEW_DIRECTORY, createWorld } from './fakeWorld.ts'
+import { APP_PATH, BUN_PATH, COLLECTED, EXPECTED_OPEN, IN_REX, OUTSIDE_REX, REVIEW_DIRECTORY, createWorld } from './fakeWorld.ts'
 
 const INGEST = `${BUN_PATH} --no-env-file ${APP_PATH} ingest ${REVIEW_DIRECTORY} --review-id review-1`
 const CLOSE = '/rex/bin/rex block close block-9 -s session-1'
@@ -20,17 +23,13 @@ const INSPECT_ALIVE = { '/rex/bin/rex block inspect block-9 -s session-1': { exi
 const OPEN_PANE = { reviewDirectory: REVIEW_DIRECTORY, repositoryRoot: '/repo', label: COLLECTED.label, blockId: 'block-9' }
 const ANALYSIS_NOTE = 'The analysis runs in the background; the pane picks it up when it lands.'
 
-function commandLineToRun(directory = REVIEW_DIRECTORY): string {
-  return `'${BUN_PATH}' --no-env-file '${APP_PATH}' open '${directory}'`
-}
-
 describe('/review-changes in a Rex session', () => {
   test('opens the pane beside the session and starts the analysis without waiting for it', async () => {
     const { engine, world } = createWorld({ environment: IN_REX })
 
     const started = await startReview(engine, '#12')
 
-    expect(world.commands).toContainEqual(EXPECTED_SPLIT)
+    expect(world.commands).toContainEqual(EXPECTED_OPEN)
     expect(world.pane).toStrictEqual({ reviewDirectory: REVIEW_DIRECTORY, repositoryRoot: '/repo', label: COLLECTED.label, blockId: 'block-2' })
     expect(world.prompts).toStrictEqual(['the analyzer prompt'])
     expect(world.run?.phase).toBe('analyzing')
@@ -122,7 +121,7 @@ describe('/review-changes in a Rex session', () => {
     const started = await startReview(engine, '')
 
     expect(world.commands).toContainEqual(FOCUS.split(' '))
-    expect(world.commands).not.toContainEqual(EXPECTED_SPLIT)
+    expect(world.commands).not.toContainEqual(EXPECTED_OPEN)
     expect(world.prompts).toStrictEqual([])
     expect(started.completion).toBeUndefined()
     expect(started.text).toBe('The review pane for pull request #12: 4200 files, +91000/−3000 is already open and up to date; it has focus.')
@@ -138,57 +137,61 @@ describe('/review-changes in a Rex session', () => {
     await started.completion
 
     const closedAt = world.commands.findIndex(command => command.join(' ') === CLOSE)
-    const splitAt = world.commands.findIndex(command => command.join(' ') === EXPECTED_SPLIT.join(' '))
+    const openedAt = world.commands.findIndex(command => command.join(' ') === EXPECTED_OPEN.join(' '))
     expect(closedAt).toBeGreaterThanOrEqual(0)
-    expect(splitAt).toBeGreaterThan(closedAt)
+    expect(openedAt).toBeGreaterThan(closedAt)
   })
 
-  test('hands over the command to run when the split fails, as for a stale block', async () => {
+  test('gives the reason and runs no analysis when the pane does not open', async () => {
     const { engine, world } = createWorld({
       environment: IN_REX,
-      replies: { [EXPECTED_SPLIT.join(' ')]: { exitCode: 3, stderr: 'block block-1 not found\u001b]0;pwned\u0007\n' } },
+      replies: { [EXPECTED_OPEN.join(' ')]: { exitCode: 1, stderr: 'Error: unknown block flavor \x1b]0;pwned\x07\n' } },
     })
 
     const started = await startReview(engine, '')
-    deliver('agent-1', { answer: '{}', reason: 'answer' })
-    await started.completion
 
     expect(started.text).toBe(
-      `Review of pull request #12: 4200 files, +91000/−3000 is ready, but the Rex pane did not open (block block-1 not found ]0;pwned ). To open it, run: ${commandLineToRun()} ${ANALYSIS_NOTE}`,
+      `The review pane for pull request #12: 4200 files, +91000/−3000 did not open (Error: unknown block flavor  ]0;pwned ), so the changes were not analysed. ${BLOCK_SETUP_HINT}`,
     )
+    expect(started.completion).toBeUndefined()
+    expect(world.prompts).toStrictEqual([])
     expect(world.pane?.blockId).toBe(null)
+    expect(world.run).toBe(null)
   })
 })
 
-describe('/review-changes outside Rex', () => {
-  test('skips the split, still analyses, and gives the command to run elsewhere', async () => {
-    const { engine, world } = createWorld({ environment: OUTSIDE_REX })
+describe('the Open pane button', () => {
+  test('focuses the pane that is still open', async () => {
+    const { engine, world } = createWorld({ environment: IN_REX, replies: { ...INSPECT_ALIVE, [FOCUS]: { exitCode: 0 } } })
+    world.pane = OPEN_PANE
 
-    const started = await startReview(engine, '')
+    await openPane(engine)
 
-    expect(world.commands.some(command => command[0]?.endsWith('rex'))).toBe(false)
-    expect(started.text).toBe(
-      `Review of pull request #12: 4200 files, +91000/−3000 is ready. Not inside Rex, so no pane was opened. To open it, run: ${commandLineToRun()} ${ANALYSIS_NOTE}`,
-    )
-    expect(world.prompts).toStrictEqual(['the analyzer prompt'])
-
-    deliver('agent-1', { answer: '{}', reason: 'answer' })
-    await started.completion
+    expect(world.commands).toContainEqual(FOCUS.split(' '))
+    expect(world.pane).toStrictEqual(OPEN_PANE)
   })
 
-  test('quotes paths that hold spaces and quotes', async () => {
-    const { engine } = createWorld({
-      environment: OUTSIDE_REX,
-      collected: { ...COLLECTED, reviewDirectory: "/repo/it's here/session", isAnalysisCurrent: true },
-    })
+  test('opens the last review again when its pane was closed', async () => {
+    const { engine, world } = createWorld({ environment: IN_REX })
+    world.pane = OPEN_PANE
 
-    const started = await startReview(engine, '')
+    await openPane(engine)
 
-    expect(started.text).toContain(`open '/repo/it'\\''s here/session'`)
+    expect(world.pane).toStrictEqual({ ...OPEN_PANE, blockId: 'block-2' })
   })
 })
 
 describe('/review-changes when it cannot start', () => {
+  test('says it needs Rex and collects nothing outside it', async () => {
+    const { engine, world } = createWorld({ environment: OUTSIDE_REX })
+
+    const started = await startReview(engine, '')
+
+    expect(started.text).toBe(NOT_IN_REX_MESSAGE)
+    expect(world.commands).toStrictEqual([])
+    expect(world.run).toBe(null)
+  })
+
   test('says bun is missing and spawns no analyzer', async () => {
     const { engine, world } = createWorld({ environment: IN_REX, hasBun: false })
 

@@ -16,7 +16,7 @@ export function scanText(patch: string) {
   const reader = new PatchReader(path)
   openReaders.push(reader)
 
-  return { reader, table: scanPatch(reader.descriptor, reader.byteLength, { seed: 1 }) }
+  return { reader, table: scanPatch(reader.descriptor, reader.byteLength) }
 }
 
 export function closeScannedPatches(): void {

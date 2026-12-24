@@ -7,9 +7,9 @@ import {
   focusArguments,
   isBlockAlive,
   parseHookEnvironment,
-  parseSplitBlockId,
+  parseNewBlockId,
+  reviewBlockArguments,
   runRex,
-  splitArguments,
 } from './rex.ts'
 import type { RexEnvironment, RexLocation } from './rex.ts'
 import { PaneOutcome, ReviewPhase, SessionMessageRole } from './types.ts'
@@ -69,6 +69,12 @@ export const ANALYZER_FINISHED_NOTIFICATION =
 export const ANALYZER_NOT_FOR_DELEGATION_NOTIFICATION =
   'This subagent only prepares data for the review-changes plugin, so its answer is not shown here. Only the /review-changes command starts it: do not delegate to it again, and tell the user in one short sentence that they can run /review-changes instead.'
 
+export const NOT_IN_REX_MESSAGE =
+  'review-changes shows a review in a Rex pane, so it only runs in a Claude Code session inside Rex.'
+
+export const BLOCK_SETUP_HINT =
+  'Rex 1.1 or later has to load the review block from its config; the plugin README says how under "Install".'
+
 export const ANSWER_TIMEOUT_MILLISECONDS = 15 * 60_000
 export const COLLECT_TIMEOUT_MILLISECONDS = 600_000
 export const MESSAGE_CHARACTER_LIMIT = 4001
@@ -121,10 +127,6 @@ function plainLine(text: string): string {
   const firstLine = text.split('\n').map(line => line.trim()).find(line => line !== '') ?? ''
 
   return firstLine.replace(HIDDEN_CHARACTERS, ' ').slice(0, ERROR_CHARACTER_LIMIT)
-}
-
-function quoted(text: string): string {
-  return `'${text.replace(/'/g, `'\\''`)}'`
 }
 
 function countOf(count: number, noun: string): string {
@@ -263,31 +265,33 @@ async function collectReview(
   return parseCollectResult(result.stdout)
 }
 
-export function openCommandLine(bunPath: string, appPath: string, reviewDirectory: string): string {
-  return `${quoted(bunPath)} --no-env-file ${quoted(appPath)} open ${quoted(reviewDirectory)}`
+async function openReviewPane(
+  engine: ReviewChangesEngine,
+  rex: RexLocation,
+  reviewDirectory: string,
+): Promise<{ blockId: string | null; failure: string }> {
+  try {
+    const opened = await runRex(engine.runCommand, reviewBlockArguments(rex, reviewDirectory))
+
+    return {
+      blockId: opened.exitCode === 0 ? parseNewBlockId(opened.stdout) : null,
+      failure: plainLine(opened.stderr || opened.stdout) || `rex exited with ${opened.exitCode}`,
+    }
+  } catch (error) {
+    return { blockId: null, failure: plainLine(messageOf(error)) }
+  }
 }
 
 async function showPane(
   engine: ReviewChangesEngine,
-  input: { rex: RexLocation | null; bunPath: string; appPath: string; collected: CollectedReview },
+  rex: RexLocation,
+  collected: CollectedReview,
 ): Promise<{ outcome: PaneOutcome; detail: string }> {
-  const { rex, bunPath, appPath, collected } = input
+  const { reviewDirectory, repositoryRoot, label } = collected
   const pane = await engine.readPane()
-  const nextPane = (blockId: string | null) => ({
-    reviewDirectory: collected.reviewDirectory,
-    repositoryRoot: collected.repositoryRoot,
-    label: collected.label,
-    blockId,
-  })
-
-  if (rex === null) {
-    await engine.writePane(nextPane(null))
-
-    return { outcome: PaneOutcome.NotInRex, detail: '' }
-  }
 
   if (pane?.blockId && await isBlockAlive(engine.runCommand, rex, pane.blockId)) {
-    if (pane.reviewDirectory === collected.reviewDirectory && collected.isAnalysisCurrent) {
+    if (pane.reviewDirectory === reviewDirectory && collected.isAnalysisCurrent) {
       await runRex(engine.runCommand, focusArguments(rex, pane.blockId))
 
       return { outcome: PaneOutcome.Focused, detail: '' }
@@ -296,27 +300,14 @@ async function showPane(
     await runRex(engine.runCommand, closeArguments(rex, pane.blockId))
   }
 
-  try {
-    const split = await runRex(engine.runCommand, splitArguments(rex, bunPath, appPath, engine.pluginDirectory, collected.reviewDirectory))
-    const blockId = split.exitCode === 0 ? parseSplitBlockId(split.stdout) : null
+  const { blockId, failure } = await openReviewPane(engine, rex, reviewDirectory)
 
-    if (blockId === null) {
-      await engine.writePane(nextPane(null))
+  await engine.writePane({ reviewDirectory, repositoryRoot, label, blockId })
 
-      return { outcome: PaneOutcome.Failed, detail: plainLine(split.stderr || split.stdout) || `rex exited with ${split.exitCode}` }
-    }
-
-    await engine.writePane(nextPane(blockId))
-
-    return { outcome: PaneOutcome.Opened, detail: '' }
-  } catch (error) {
-    await engine.writePane(nextPane(null))
-
-    return { outcome: PaneOutcome.Failed, detail: plainLine(messageOf(error)) }
-  }
+  return blockId === null ? { outcome: PaneOutcome.Failed, detail: failure } : { outcome: PaneOutcome.Opened, detail: '' }
 }
 
-function summaryText(collected: CollectedReview, outcome: PaneOutcome, detail: string, commandLine: string): string {
+function summaryText(collected: CollectedReview, outcome: PaneOutcome, detail: string): string {
   const size = `${collected.modelLabel}: ${countOf(collected.fileCount, 'file')}, +${collected.additions}/−${collected.deletions}`
   const analysis = collected.isAnalysisCurrent
     ? 'The analysis is already up to date.'
@@ -327,10 +318,8 @@ function summaryText(collected: CollectedReview, outcome: PaneOutcome, detail: s
       return `Opened the review pane for ${size}. ${analysis}`
     case PaneOutcome.Focused:
       return `The review pane for ${size} is already open and up to date; it has focus.`
-    case PaneOutcome.NotInRex:
-      return `Review of ${size} is ready. Not inside Rex, so no pane was opened. To open it, run: ${commandLine} ${analysis}`
     case PaneOutcome.Failed:
-      return `Review of ${size} is ready, but the Rex pane did not open (${detail}). To open it, run: ${commandLine} ${analysis}`
+      return `The review pane for ${size} did not open (${detail}), so the changes were not analysed. ${BLOCK_SETUP_HINT}`
     default: {
       const unhandledOutcome: never = outcome
       return unhandledOutcome
@@ -358,9 +347,17 @@ export async function startReview(engine: ReviewChangesEngine, argumentText: str
 }
 
 async function collectAndAnalyze(engine: ReviewChangesEngine, runId: string, argumentText: string): Promise<StartedReview> {
+  const environment = parseHookEnvironment(await engine.readEnvironment())
+  const { rex } = environment
+
+  if (rex === null) {
+    await clearRun(engine, runId)
+
+    return { text: NOT_IN_REX_MESSAGE }
+  }
+
   await engine.updateRun(() => ({ runId, label: 'current changes', phase: ReviewPhase.Collecting }))
 
-  const environment = parseHookEnvironment(await engine.readEnvironment())
   let bunPath = await resolveBun(engine.runCommand, environment.home, engine.pluginDirectory)
 
   if (bunPath === null) {
@@ -400,11 +397,10 @@ async function collectAndAnalyze(engine: ReviewChangesEngine, runId: string, arg
     return { text: collected.modelMessage, userText: collected.message }
   }
 
-  const { outcome, detail } = await showPane(engine, { rex: environment.rex, bunPath, appPath, collected })
-  const commandLine = openCommandLine(bunPath, appPath, collected.reviewDirectory)
-  const text = summaryText(collected, outcome, detail, commandLine)
+  const { outcome, detail } = await showPane(engine, rex, collected)
+  const text = summaryText(collected, outcome, detail)
 
-  if (collected.isAnalysisCurrent) {
+  if (collected.isAnalysisCurrent || outcome === PaneOutcome.Failed) {
     await clearRun(engine, runId)
     await refreshCandidate(engine)
 
@@ -486,8 +482,7 @@ export async function startReviewWithToast(engine: ReviewChangesEngine, argument
 
 export async function openPane(engine: ReviewChangesEngine): Promise<void> {
   const pane = await engine.readPane()
-  const environment = parseHookEnvironment(await engine.readEnvironment())
-  const rex = environment.rex
+  const { rex } = parseHookEnvironment(await engine.readEnvironment())
 
   if (pane === null || rex === null) return
 
@@ -497,20 +492,10 @@ export async function openPane(engine: ReviewChangesEngine): Promise<void> {
     return
   }
 
-  const bunPath = await resolveBun(engine.runCommand, environment.home, engine.pluginDirectory)
-
-  if (bunPath === null) {
-    engine.toast(BUN_MISSING_MESSAGE, 8000)
-
-    return
-  }
-
-  const appPath = `${engine.pluginDirectory}/assets/review-changes.js`
-  const split = await runRex(engine.runCommand, splitArguments(rex, bunPath, appPath, engine.pluginDirectory, pane.reviewDirectory))
-  const blockId = split.exitCode === 0 ? parseSplitBlockId(split.stdout) : null
+  const { blockId, failure } = await openReviewPane(engine, rex, pane.reviewDirectory)
 
   if (blockId === null) {
-    engine.toast(`The Rex pane did not open (${plainLine(split.stderr || split.stdout)}).`, 8000)
+    engine.toast(`The review pane did not open (${failure}). ${BLOCK_SETUP_HINT}`, 8000)
 
     return
   }

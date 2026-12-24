@@ -2,7 +2,7 @@ import { afterAll, describe, expect, test } from 'bun:test'
 import { closeSync, mkdtempSync, openSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { FileFlag, FileStatusCode } from '../../types.ts'
+import { FileStatusCode } from '../../types.ts'
 import { scanFileHunks, scanPatch } from '../scanIndex.ts'
 
 const temporaryDirectory = mkdtempSync(join(tmpdir(), 'scan-index-test-'))
@@ -10,13 +10,13 @@ let counter = 0
 
 afterAll(() => rmSync(temporaryDirectory, { recursive: true, force: true }))
 
-function scan(patch: string | Uint8Array, seed: number = 7) {
+function scan(patch: string | Uint8Array) {
   const path = join(temporaryDirectory, `patch-${counter++}.diff`)
   writeFileSync(path, patch)
   const fileDescriptor = openSync(path, 'r')
 
   try {
-    return scanPatch(fileDescriptor, Buffer.byteLength(patch as string), { seed })
+    return scanPatch(fileDescriptor, Buffer.byteLength(patch as string))
   } finally {
     closeSync(fileDescriptor)
   }
@@ -35,7 +35,7 @@ index 1111111111111111111111111111111111111111..22222222222222222222222222222222
 `
 
 describe('scanPatch', () => {
-  test('counts files, hunks, additions, deletions and rows of a modified file', () => {
+  test('counts files, hunks, additions and deletions of a modified file', () => {
     const table = scan(MODIFIED)
 
     expect(table.fileCount).toBe(1)
@@ -44,7 +44,6 @@ describe('scanPatch', () => {
     expect(table.additions[0]).toBe(2)
     expect(table.deletions[0]).toBe(1)
     expect(table.hunkCount).toBe(1)
-    expect(table.rowCount[0]).toBe(6)
   })
 
   test('reads the hunk headers of one file region', () => {
@@ -58,7 +57,6 @@ describe('scanPatch', () => {
       expect(hunks.count).toBe(1)
       expect(hunks.oldStart[0]).toBe(1)
       expect(hunks.newLines[0]).toBe(4)
-      expect(hunks.rowCount[0]).toBe(6)
     } finally {
       closeSync(fileDescriptor)
     }
@@ -81,7 +79,7 @@ index 1111111111111111111111111111111111111111..22222222222222222222222222222222
     expect(table.pathOf(0)).toBe('notes.md')
   })
 
-  test('counts a no-newline marker as a row without changing the counts', () => {
+  test('does not count a no-newline marker as a change', () => {
     const table = scan(`diff --git a/a.txt b/a.txt
 index 1111111111111111111111111111111111111111..2222222222222222222222222222222222222222 100644
 --- a/a.txt
@@ -101,8 +99,7 @@ index 1111111111111111111111111111111111111111..22222222222222222222222222222222
 `)
 
     expect(table.fileCount).toBe(2)
-    expect(table.rowCount[0]).toBe(5)
-    expect(table.rowCount[1]).toBe(3)
+    expect([table.additions[0], table.deletions[0]]).toEqual([1, 1])
     expect(table.pathOf(1)).toBe('b.txt')
   })
 
@@ -165,7 +162,6 @@ new mode 100755
     expect(table.isBinary(4)).toBe(true)
     expect(table.isBinary(5)).toBe(true)
     expect(table.isBinary(6)).toBe(false)
-    expect((table.flags[6]! & FileFlag.ModeOnly) !== 0).toBe(true)
     expect(table.hunkCount).toBe(3)
     expect(table.additions[3]).toBe(1)
   })
@@ -246,7 +242,6 @@ index 1111111111111111111111111111111111111111..22222222222222222222222222222222
 
     expect(table.fileCount).toBe(2)
     expect(table.additions[0]).toBe(1)
-    expect(table.rowCount[0]).toBe(3)
     expect(table.pathOf(1)).toBe('after.ts')
     expect(table.additions[1]).toBe(1)
     expect(table.deletions[1]).toBe(1)
@@ -256,7 +251,6 @@ index 1111111111111111111111111111111111111111..22222222222222222222222222222222
     const table = scan(MODIFIED.trimEnd())
 
     expect(table.fileCount).toBe(1)
-    expect(table.rowCount[0]).toBe(6)
     expect(table.patchByteLength).toBe(MODIFIED.length - 1)
   })
 
@@ -281,32 +275,5 @@ rename to a0
 
     expect(table.isPathOrdered()).toBe(false)
     expect(Array.from(table.sortedOrder())).toEqual([2, 1, 0])
-  })
-
-  test('review key survives shifted line numbers and changes when a blob changes', () => {
-    const shifted = MODIFIED.replace('@@ -1,3 +1,4 @@', '@@ -11,3 +11,4 @@')
-    const otherBlob = MODIFIED.replace('2222222222222222222222222222222222222222', '4444444444444444444444444444444444444444')
-
-    const original = scan(MODIFIED)
-    const keyOf = (table: ReturnType<typeof scan>) => table.reviewKey[0]!
-
-    expect(keyOf(scan(shifted))).toBe(keyOf(original))
-    expect(keyOf(scan(otherBlob))).not.toBe(keyOf(original))
-    expect(keyOf(scan(MODIFIED, 8))).not.toBe(keyOf(original))
-    expect(Number.isSafeInteger(keyOf(original))).toBe(true)
-  })
-
-  test('flags an abbreviated index line', () => {
-    const table = scan(`diff --git a/a b/a
-index 980a0d5f1..621178578 100644
---- a/a
-+++ b/a
-@@ -1 +1 @@
--x
-+y
-`)
-
-    expect((table.flags[0]! & FileFlag.AbbreviatedIndex) !== 0).toBe(true)
-    expect((scan(MODIFIED).flags[0]! & FileFlag.AbbreviatedIndex) !== 0).toBe(false)
   })
 })

@@ -75,10 +75,12 @@
 - `tui/src/review/types.ts` holds the review enums: `ReviewCategory`, `ReviewTargetKind`, `TargetRequestKind`, `ReviewFileStatus`, `ReviewLineSide`.
 - `tui/src/review/patch.ts` (`buildReviewFiles`) and `tui/src/review/counts.ts` (`plural`, `lineCountsLabel`) turn a patch into `ReviewFile` entries and count labels.
 - `tui/dev/` holds the fixture generator (`generateFixture` in `tui/dev/generate-fixtures.ts`, scenarios in `FixtureScenario` in `tui/dev/types.ts`) and the benchmarks `tui/dev/benchmark.ts` (data path) and `tui/dev/ui-benchmark.ts` (launch, key latency, memory in a pseudo-terminal).
+- `prototypes/rex-block/` is a throwaway prototype that draws the review as a Rex custom block; it depends on `rex.block_type`, which Rex 1.1 preview does not document, so a Rex update may break it, and the plugin does not use it.
+- `prototypes/rex-block/review_changes_block/init.lua` holds the block `dev.review-changes.groups` (option `session`, a session directory): the group tree, the diff of the selected file, the loading state, and the keys in `MOTIONS`; Brian's dotfiles `rex/init.lua` loads it, and `rex api call server.plugin_restart '{"name":"review-changes"}'` applies an edit.
+- `prototypes/rex-block/demo-loading.sh` replays the block's loading state on a copy of a finished review: `demo-loading.sh <session directory> [seconds]`.
 - `CODING_STANDARDS.md` holds every coding rule (no comments, names spelled out, test placement); read it before writing code.
 - `DESIGN-LANGUAGE.md` holds every rule for how the product looks (the taste behind the panes, the band, colours, spacing, and wording on screen); read it before changing the look, and add a rule when Brian's feedback shows a taste.
 - `NOTICE.md` credits the code adapted from pulls.review; update it when `tui/src/review/patch.ts`, `tui/src/review/analysis.ts`, or `plugins/review-changes/agents/analyzer.md` takes more from it.
-- `TODO.md` holds ideas to pick up later and what each one waits on, such as drawing the review as a Rex custom block.
 - `DESIGN.md` is the design of the mod, with the verified plugin API facts, the security model, and the performance budgets.
 - `README.md` is the user-facing description, install guide, target table, and key table.
 

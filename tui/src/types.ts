@@ -14,7 +14,6 @@ export enum FileStatusCode {
 
 export enum FileFlag {
   Binary = 1,
-  Generated = 2,
 }
 
 export enum CommandKind {

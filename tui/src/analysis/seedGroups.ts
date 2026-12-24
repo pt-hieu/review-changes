@@ -1,7 +1,7 @@
+import { isGeneratedPath } from '../review/analysis.ts'
 import { ReviewCategory } from '../review/types.ts'
 import type { IndexedGroup } from '../contract.ts'
 import type { FileTable } from '../patch/fileTable.ts'
-import { FileFlag } from '../types.ts'
 import { FileClass } from './types.ts'
 
 const MAXIMUM_FILES_PER_GROUP = 200
@@ -27,8 +27,8 @@ type Entry = { fileIndex: number; directory: string[]; changedLines: number }
 type Bucket = { label: string; entries: Entry[]; changedLines: number }
 
 function classOf(table: FileTable, fileIndex: number, path: string): FileClass {
-  if ((table.flags[fileIndex]! & FileFlag.Generated) !== 0) return FileClass.Generated
-  if ((table.flags[fileIndex]! & FileFlag.Binary) !== 0) return FileClass.Assets
+  if (isGeneratedPath(path)) return FileClass.Generated
+  if (table.isBinary(fileIndex)) return FileClass.Assets
   if (TEST_PATH.test(path)) return FileClass.Tests
   if (DOCUMENTATION_PATH.test(path)) return FileClass.Docs
 

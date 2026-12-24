@@ -5,13 +5,13 @@
   },
   "description": "Local marketplace for the review-changes mod.",
   "metadata": {
-    "version": "0.5.0"
+    "version": "0.5.1"
   },
   "plugins": [
     {
       "name": "review-changes",
       "source": "./plugins/review-changes",
-      "version": "0.5.0",
+      "version": "0.5.1",
       "description": "Lays out the current repo's changes in a Rex pane beside the session: a tree of what changed, grouped by concern, and the diff of the selected file. It never reviews on your behalf and never changes the code.",
       "author": {
         "name": "Brian"

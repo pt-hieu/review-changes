@@ -51,6 +51,16 @@ describe('seedGroups', () => {
     expect(paths.find(([label]) => label === 'assets')![1]).toEqual(['src/logo.png'])
   })
 
+  test('puts lockfiles and other generated files in a group of their own, last', () => {
+    const { table, groups } = groupsOf(fileSection('bun.lock', 90, 80), fileSection('dist/index.js', 1, 0), fileSection('src/a.ts', 1, 0), fileSection('src/a.test.ts', 1, 0))
+
+    expect(groups.map(group => [group.label, group.category, group.fileIndexes.map(fileIndex => table.pathOf(fileIndex))])).toEqual([
+      ['src', ReviewCategory.Other, ['src/a.ts']],
+      ['tests', ReviewCategory.Tests, ['src/a.test.ts']],
+      ['generated', ReviewCategory.Build, ['bun.lock', 'dist/index.js']],
+    ])
+  })
+
   test('gives each group a category and orders code groups by changed lines, biggest first', () => {
     const { groups } = groupsOf(
       fileSection('small/a.ts', 1, 0),

@@ -107,14 +107,14 @@ Each review is a session directory at `<git-common-dir>/review-changes/sessions/
 
 ```
 bun install
-bun run build:tui      # bundles tui/ into plugins/review-changes/assets/
+bun run build:collector  # bundles collector/ into plugins/review-changes/assets/
 bun run typecheck
-bun run test           # plugin tests and collector tests
-bun run test:tui       # the collector's tests alone
-bun run validate       # validates the marketplace and the plugin
+bun run test             # plugin tests and collector tests
+bun run test:collector   # the collector's tests alone
+bun run validate         # validates the marketplace and the plugin
 ```
 
-The pane is `plugins/review-changes/rex/review_changes_block/`, starting at its `init.lua`. The collector, which turns a target into a saved review and stores the analyzer's answer, lives in `tui/` and is built with `bun build`. Its output, `plugins/review-changes/assets/review-changes.js`, is committed, because the plugin runs the bundle directly. Rebuild it after any change under `tui/`.
+The pane is `plugins/review-changes/rex/review_changes_block/`, starting at its `init.lua`. The collector, which turns a target into a saved review and stores the analyzer's answer, lives in `collector/` and is built with `bun build`. Its output, `plugins/review-changes/assets/review-changes.js`, is committed, because the plugin runs the bundle directly. Rebuild it after any change under `collector/`.
 
 `DESIGN.md` describes the design in detail; `CLAUDE.md` sets the scope.
 

@@ -12,7 +12,7 @@ Statements inside a function are grouped by goal: the lines that together achiev
 
 ## Domain state
 
-A piece of domain knowledge lives in one structure that encodes it: a state machine for a lifecycle, a lookup table keyed on the variant for per-variant values, a discriminated union for variants that hold different data. Code reads the structure instead of branching on the same condition in several places. In this repo, `STATUS_LETTERS` in `tui/src/review/analysis.ts`, keyed on `ReviewFileStatus`, is one.
+A piece of domain knowledge lives in one structure that encodes it: a state machine for a lifecycle, a lookup table keyed on the variant for per-variant values, a discriminated union for variants that hold different data. Code reads the structure instead of branching on the same condition in several places. In this repo, `STATUS_LETTERS` in `collector/src/review/analysis.ts`, keyed on `ReviewFileStatus`, is one.
 
 - A new variant is a new entry in the structure. A change that adds one more branch to an if/else chain that already exists is the sign the structure is missing.
 - State that two booleans would have to keep in sync is one value: `status: Status.Loading` rather than `isLoading` beside `isLoaded`.
@@ -49,13 +49,13 @@ Boolean variants are not string sets and stay booleans. A type alias that only r
 
 ## Tests
 
-A test file sits in a `__test__` folder beside the file it tests and is named after it: `tui/src/review/git.ts` is tested by `tui/src/review/__test__/git.test.ts`.
+A test file sits in a `__test__` folder beside the file it tests and is named after it: `collector/src/review/git.ts` is tested by `collector/src/review/__test__/git.test.ts`.
 
 A test verifies the behavior of its target, never how the target achieves it. A test that restates the implementation is tautological: it can only pass. A test that fails on a behavior-preserving refactor is a change detector. Both are worse than no test.
 
 - Assert on what a caller can observe: the value returned for the inputs a caller passes, or the state change the caller relies on. Asserting that an internal function was called pins the implementation.
 - Do not pin values no caller can observe, such as the shape of internal state or the format of an internal lookup key. Assert the property the caller relies on instead.
-- Every utility function with behavior of its own is tested, whether it lives in the plugin's `hooks/` or in the collector's `tui/src/`.
+- Every utility function with behavior of its own is tested, whether it lives in the plugin's `hooks/` or in the collector's `collector/src/`.
 - Do not test a declarative artifact against itself. A reader sees exactly what it accepts, so a test that restates its clauses documents nothing a reader lacks and catches no defect, because there is no logic to get wrong. Test the code that consumes it, where the behavior is emergent.
 - Write the expected value out by hand. An expectation computed with the code under test copies its bug and still passes.
 - Run the real collaborators. Mock only what cannot run for real: network, clock, randomness.

@@ -207,7 +207,7 @@ describe('/review-changes when it cannot start', () => {
 
     const started = await startReview(engine, '')
 
-    expect(started.text).toBe(`review-changes's app bundle is missing at ${APP_PATH}. Run bun run build:tui in the plugin's repository.`)
+    expect(started.text).toBe(`review-changes's app bundle is missing at ${APP_PATH}. Run bun run build:collector in the plugin's repository.`)
     expect(world.run).toBe(null)
   })
 

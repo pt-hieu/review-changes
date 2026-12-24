@@ -3,10 +3,10 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build:tui": "bun run tui/build.ts",
-    "test": "claude plugin test plugins/review-changes && bun run test:tui",
-    "test:tui": "cd tui && bun test",
-    "typecheck": "bun check --no-script -p tsconfig.plugin.json && bun check --no-script -p tui/tsconfig.json",
+    "build:collector": "bun run collector/build.ts",
+    "test": "claude plugin test plugins/review-changes && bun run test:collector",
+    "test:collector": "cd collector && bun test",
+    "typecheck": "bun check --no-script -p tsconfig.plugin.json && bun check --no-script -p collector/tsconfig.json",
     "validate": "claude plugin validate . && claude plugin validate plugins/review-changes"
   },
   "devDependencies": {

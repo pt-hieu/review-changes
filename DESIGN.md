@@ -13,10 +13,10 @@ Ground truth for the plugin API is the engine's declaration file. When the engin
 ```
 review-changes/                         repo root = the marketplace
   .claude-plugin/marketplace.json       lists ./plugins/review-changes
-  package.json                          bun scripts: build:tui, test, test:tui, typecheck, validate
+  package.json                          bun scripts: build:collector, test, test:collector, typecheck, validate
   tsconfig.plugin.json                  type-checks the hooks module (outside the plugin folder)
   DESIGN.md  CLAUDE.md  CODING_STANDARDS.md  README.md
-  tui/                                  the collector's source, built with bun (never loaded by the engine)
+  collector/                            the collector's source, built with bun (never loaded by the engine)
     build.ts                            Bun.build script, writes ../plugins/review-changes/assets/; fails on stray stream writes
     tsconfig.json                       type-checks the collector
     src/main.ts                         entry: collect, ingest, candidate
@@ -26,7 +26,7 @@ review-changes/                         repo root = the marketplace
     src/session/                        reads a saved review's metadata
     src/review/                         target grammar, repository lookups, patch parsing, analyzer prompt and answer normalizer, shared types
     dev/demo-loading.sh                 replays the block's loading state on a finished review
-    src/**/__test__/*.test.ts           `bun run test:tui`
+    src/**/__test__/*.test.ts           `bun run test:collector`
   plugins/review-changes/               the plugin (what --plugin-dir and the marketplace point at)
     .claude-plugin/plugin.json
     .claude-plugin/types/               engine-written, gitignored
@@ -47,7 +47,7 @@ review-changes/                         repo root = the marketplace
 
 Rules the engine imposes on `hooks/`: every module is ES, imported by a static `import` (no `import()`), named `.ts/.tsx/...`. The environment has no DOM and no Node: no `process`, `Buffer`, `fs`, `path`. Web APIs exist (`TextEncoder`, `crypto.subtle`, `URL`). Everything else goes through `$`. JSX factory is `h`, and elements come from `$.ui.resolve(e)`.
 
-`hooks/` never reads a diff. It starts the collector and hands text between the engine and the collector (section 3.1). Code that has to know git, targets, patches or the analysis shape lives in `tui/`, where it runs in bun with the full runtime.
+`hooks/` never reads a diff. It starts the collector and hands text between the engine and the collector (section 3.1). Code that has to know git, targets, patches or the analysis shape lives in `collector/`, where it runs in bun with the full runtime.
 
 Everything a review writes lands in `<git-common-dir>/review-changes/`: `sessions/<slug>/` (the patch, the session metadata, the analysis, and a manifest for large diffs), `reviewed/<slug>.txt` (the files marked reviewed in that review) and `tmp/` (scratch for a run in flight). It never lands in the working tree.
 
@@ -267,7 +267,7 @@ The answer to the model is built from counts and the generic label only (section
 | bad argument | command output: message + usage |
 | not a repo / unknown rev / nothing to review / PR of another repo / gh missing or unauthenticated / more than 50 000 files / diff over 4 GiB | command output (or toast from the button): the message |
 | bun missing | command output with where to get bun |
-| collector bundle missing | command output asking for `bun run build:tui` |
+| collector bundle missing | command output asking for `bun run build:collector` |
 | no Rex around | command output saying the plugin needs Rex |
 | the pane does not open | command output with Rex's reason and a pointer to the README's install step; no analysis runs |
 | spawn denied / analyzer error / aborted / timeout / unparseable answer | the pane keeps the grouping by directory and shows the reason; toast with the failure |
@@ -279,22 +279,22 @@ The answer to the model is built from counts and the generic label only (section
 Every expected value is written out by hand. The fakes are a command runner keyed by argv and harness hooks beneath the plugin. Nothing asserts that "X was called". `CODING_STANDARDS.md` has the rules.
 
 - `plugins/review-changes/hooks/__test__/` (`claude plugin test`): the run's phases through an in-memory engine (collect refusal, outside Rex, a pane that does not open, analysis already current, answer to ingest, failure to ingest), the Rex argv, the bun lookup, and the harness test of the command, the band on `terminal` and `desktop`, and the hand-back handling.
-- `tui/src/**/__test__/` (`bun run test:tui`, bun's runner): target grammar and git resolution against a fake runner; the command runner's environment scrubbing and size caps; pull request routing; the patch scan against hand-written patches (modified, new, deleted, renamed, binary, quoted paths, a huge line); ingest normalisation (unknown paths, duplicates, leftovers, notes outside hunks, visuals); the large prompt; the built collector against a repo that tries to hijack bun.
+- `collector/src/**/__test__/` (`bun run test:collector`, bun's runner): target grammar and git resolution against a fake runner; the command runner's environment scrubbing and size caps; pull request routing; the patch scan against hand-written patches (modified, new, deleted, renamed, binary, quoted paths, a huge line); ingest normalisation (unknown paths, duplicates, leftovers, notes outside hunks, visuals); the large prompt; the built collector against a repo that tries to hijack bun.
 - The review block has no automated tests. Check it by hand in a separate Rex server (`rex server run --listen unix://<dir>/s.sock --state-dir <dir>/state --config <dir>/init.lua`, with `REX_SERVER` set to that socket), where `rex send-key` and `rex capture` drive it and read its screen.
 
 ## 10. Checks (run once, before handing back)
 
 ```
 bun install
-bun run build:tui               # writes plugins/review-changes/assets/review-changes.js; fails over 3 MiB
+bun run build:collector         # writes plugins/review-changes/assets/review-changes.js; fails over 3 MiB
 bun run typecheck               # the plugin's hooks and the collector, each with its own tsconfig
-bun run test                    # claude plugin test plugins/review-changes && bun run test:tui
+bun run test                    # claude plugin test plugins/review-changes && bun run test:collector
 bun run validate                # claude plugin validate . && claude plugin validate plugins/review-changes
 ```
 
-`build:tui` also fails when any file under `tui/src` other than the entry writes to a stream, because the mod parses what the collector prints.
+`build:collector` also fails when any file under `collector/src` other than the entry writes to a stream, because the mod parses what the collector prints.
 
-`tsconfig.plugin.json` (root, outside the plugin) has the header's options + `allowImportingTsExtensions` and includes the plugin's `.claude-plugin/types`, `hooks` and `types`. `tui/tsconfig.json`: `lib: ["es2023"]`, `moduleResolution: "bundler"`, `strict`, `noUncheckedIndexedAccess`, `verbatimModuleSyntax`, `types: ["bun"]`.
+`tsconfig.plugin.json` (root, outside the plugin) has the header's options + `allowImportingTsExtensions` and includes the plugin's `.claude-plugin/types`, `hooks` and `types`. `collector/tsconfig.json`: `lib: ["es2023"]`, `moduleResolution: "bundler"`, `strict`, `noUncheckedIndexedAccess`, `verbatimModuleSyntax`, `types: ["bun"]`.
 
 E2E (manual): inside a Rex pane, from a repo with an open pull request, `claude --plugin-dir <path to this repo>/plugins/review-changes`, then `/review-changes #<number>`. Expect a split pane, the groups appearing when the analyzer finishes, and a session directory under `.git/review-changes/sessions/`.
 

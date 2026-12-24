@@ -371,7 +371,7 @@ async function collectAndAnalyze(engine: ReviewChangesEngine, runId: string, arg
   if (!await bundleExists(engine, appPath)) {
     await clearRun(engine, runId)
 
-    return { text: `review-changes's app bundle is missing at ${appPath}. Run bun run build:tui in the plugin's repository.` }
+    return { text: `review-changes's app bundle is missing at ${appPath}. Run bun run build:collector in the plugin's repository.` }
   }
 
   let collected: Awaited<ReturnType<typeof collectReview>>

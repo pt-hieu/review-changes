@@ -1,9 +1,9 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
 
-const tuiDirectory = import.meta.dir
-const repositoryRoot = dirname(tuiDirectory)
-const sourceDirectory = join(tuiDirectory, 'src')
+const collectorDirectory = import.meta.dir
+const repositoryRoot = dirname(collectorDirectory)
+const sourceDirectory = join(collectorDirectory, 'src')
 const defaultOutputDirectory = join(repositoryRoot, 'plugins/review-changes/assets')
 const bundleByteLimitUnderFileSystemCap = 3 * 1024 * 1024
 const fileAllowedToUseStreams = 'main.ts'

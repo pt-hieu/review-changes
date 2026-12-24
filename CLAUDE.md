@@ -22,4 +22,4 @@ Every rule for how the product looks is in `DESIGN-LANGUAGE.md`, which opens wit
 2. `.claude-plugin/marketplace.json` — the matching per-plugin `version` entry.
 3. `.claude-plugin/marketplace.json` — the top-level `metadata.version`.
 
-**App bundle** — after any change under `tui/`, run `bun run build:tui` and commit the rebuilt `plugins/review-changes/assets/`.
+**App bundle** — after any change under `collector/`, run `bun run build:collector` and commit the rebuilt `plugins/review-changes/assets/`.

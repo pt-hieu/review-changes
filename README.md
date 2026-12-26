@@ -1,8 +1,8 @@
 # review-changes
 
-A Claude Code plugin, and the local marketplace that lists it, that helps you review code changes faster, the way [pulls.review](https://pulls.review) does. It lays a set of changes out for you in a Rex pane next to your Claude Code session. It never reviews on your behalf and never changes the code under review.
+A Claude Code plugin, and the marketplace that lists it, that helps you review code changes faster, the way [pulls.review](https://pulls.review) does. It lays a set of changes out for you in a Rex pane next to your Claude Code session. It never reviews on your behalf and never changes the code under review.
 
-The pane is a custom Rex block, so the plugin only works in a Claude Code session inside Rex.
+The pane is a custom block in [Rex](https://www.superlogical.com/rex), a terminal, so the plugin only works in a Claude Code session inside Rex.
 
 ## What it does
 
@@ -22,7 +22,16 @@ Each run:
 
 ## Install
 
-The plugin needs [bun](https://bun.sh) and Rex 1.1 or later. From any Claude Code session:
+The plugin needs:
+
+- Claude Code 2.1.292 or later
+- [Rex](https://www.superlogical.com/rex) 1.1 or later
+- [bun](https://bun.sh)
+- [`gh`](https://cli.github.com), signed in, to review pull requests
+
+It has been tested on macOS with Apple silicon.
+
+From any Claude Code session:
 
 ```
 /plugin install review-changes --marketplace pt-hieu/review-changes
@@ -113,6 +122,8 @@ bun run test             # plugin tests and collector tests
 bun run test:collector   # the collector's tests alone
 bun run validate         # validates the marketplace and the plugin
 ```
+
+`bun run typecheck` reads type files that Claude Code writes when an interactive session loads the plugin. In a fresh clone, run `claude --plugin-dir plugins/review-changes` once from the repo root and trust the folder when asked.
 
 The pane is `plugins/review-changes/rex/review_changes_block/`, starting at its `init.lua`. The collector, which turns a target into a saved review and stores the analyzer's answer, lives in `collector/` and is built with `bun build`. Its output, `plugins/review-changes/assets/review-changes.js`, is committed, because the plugin runs the bundle directly. Rebuild it after any change under `collector/`.
 

@@ -2,7 +2,7 @@
 
 ## Areas
 
-- `.claude-plugin/marketplace.json` is the local marketplace that lists `./plugins/review-changes`; open it for the marketplace version.
+- `.claude-plugin/marketplace.json` is the marketplace that lists `./plugins/review-changes`; open it for the marketplace version.
 - `plugins/review-changes/` is the plugin the engine loads (what `--plugin-dir` and the marketplace point at).
 - `plugins/review-changes/.claude-plugin/plugin.json` holds the plugin's name, version, and its `types` contract path.
 - `plugins/review-changes/agents/analyzer.md` declares the agent type `review-changes:analyzer` (tools Read, Grep, Glob, Bash; model sonnet); open it to change how the analyzer groups files, writes summaries, notes, and "look closely" spots, which tools it has, or what it may run in its shell.

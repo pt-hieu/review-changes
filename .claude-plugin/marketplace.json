@@ -3,7 +3,7 @@
   "owner": {
     "name": "Brian"
   },
-  "description": "Local marketplace for the review-changes mod.",
+  "description": "Marketplace for the review-changes plugin, which lays out code changes for you to review.",
   "metadata": {
     "version": "0.5.2"
   },

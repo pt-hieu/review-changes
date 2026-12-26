@@ -1,6 +1,6 @@
 # review-changes: design
 
-A Claude Code mod (a plugin of function hooks, Claude Code 2.1.292) and the local marketplace that lists it. `/review-changes [target]`, or the band's **Review in pane** button, collects one diff from the git repo the session runs in. A subagent that only reads groups the diff the way pulls.review does, and the mod opens a custom Rex block in a split pane that shows the groups and the diff. The goal and the out-of-scope list are in `CLAUDE.md`. Everything here serves the human's own review. The mod never edits, posts or judges.
+A Claude Code mod (a plugin of function hooks, Claude Code 2.1.292) and the marketplace that lists it. `/review-changes [target]`, or the band's **Review in pane** button, collects one diff from the git repo the session runs in. A subagent that only reads groups the diff the way pulls.review does, and the mod opens a custom Rex block in a split pane that shows the groups and the diff. The goal and the out-of-scope list are in `CLAUDE.md`. Everything here serves the human's own review. The mod never edits, posts or judges.
 
 Three parts share the work. The hooks run inside Claude Code and start everything. The collector, a bun CLI, turns a target into a review directory on disk and stores the analyzer's answer there. The review block, a Lua module that Rex loads, reads that directory and draws it. A diff of tens of thousands of files never passes through the engine's capped calls.
 
